@@ -570,7 +570,12 @@ export default async function Page({ params }: PageProps<"/[lang]/voice8">) {
       <header className="top">
         <div className="wrap">
           <a className="brand" href="#top" aria-label="VOICE8">
-              <ProductLogo id="voice8" kind="wordmark" alt="VOICE8" priority />
+              <span className="brand-word">
+                <ProductLogo id="voice8" kind="wordmark" alt="VOICE8" priority />
+              </span>
+              <span className="brand-symbol">
+                <ProductLogo id="voice8" kind="symbol" alt="" />
+              </span>
             </a>
           <nav className="menu" aria-label={c.header.menuAria}>
             <a href="#features">{c.header.menu.features}</a>

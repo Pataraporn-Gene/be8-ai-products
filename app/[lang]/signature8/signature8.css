@@ -37,6 +37,8 @@ html:has(.p-signature8){scroll-behavior:smooth;scroll-padding-top:72px}
 .p-signature8 .menu a{text-decoration:none}
 .p-signature8 .menu a:hover{color:var(--ink)}
 .p-signature8 .top-right{margin-left:auto}
+/* Phones: the wordmark shrinks so the EN/TH switch stays on screen (320px and up). */
+@media (max-width:520px){.p-signature8 .top .wrap{gap:12px}.p-signature8 .brand{--b8-logo-h:22px}}
 @media (max-width:820px){.p-signature8 .menu{display:none}}
 
 .p-signature8 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:48px;align-items:center;padding:64px 0 40px;position:relative}

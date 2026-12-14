@@ -81,7 +81,11 @@ html:has(.p-voice8){scroll-behavior:smooth;scroll-padding-top:72px}
 .p-voice8[data-theme="dark"] .theme-btn .sun{display:none}
 .p-voice8[data-theme="dark"] .theme-btn .moon{display:block}
 @media (max-width:900px){.p-voice8 .menu{display:none}}
-@media (max-width:420px){.p-voice8 .top .btn{padding:0 14px}}
+.p-voice8 .brand-symbol{display:none}
+/* Phones: the header row must hold logo, EN/TH, theme and CTA without clipping (320px and up). */
+@media (max-width:520px){.p-voice8 .top .wrap{gap:8px}.p-voice8 .top-r{gap:6px}.p-voice8 .theme-btn{width:44px;height:44px}.p-voice8 .top .btn{height:44px;padding:0 14px;white-space:nowrap}}
+@media (max-width:440px){.p-voice8 .brand-word{display:none}.p-voice8 .brand-symbol{display:block}}
+@media (max-width:360px){.p-voice8 .top .wrap{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}.p-voice8 .top-r{gap:4px}.p-voice8 .top .btn{padding:0 10px;font-size:13px}}
 
 
 .p-voice8 .hero{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:52px;align-items:center;padding-block:60px 80px}
