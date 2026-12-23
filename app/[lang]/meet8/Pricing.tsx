@@ -12,11 +12,12 @@ import {
   type RefObject,
 } from "react";
 import { Fx, prefersReducedMotion } from "./Fx";
-import { isPlanKey, type BarPlan, type PlanKey } from "./content";
+import type { BarPlan, PlanKey } from "./content";
 
 /* ---------- selected plan, persisted like the source (localStorage "sb-pricing-v4") ---------- */
 
 const KEY = "sb-pricing-v4";
+const isPlanKey = (v: unknown): v is PlanKey => v === "standard" || v === "premium" || v === "customize";
 const DEFAULT_PLAN: PlanKey = "premium";
 let memPlan: PlanKey | null = null;
 const listeners = new Set<() => void>();

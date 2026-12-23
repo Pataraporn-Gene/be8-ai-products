@@ -1,4 +1,4 @@
-// Run: node --test lib/pricing.test.ts
+// Run: node --import ./scripts/server-only-hook.mjs --test lib/pricing.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_SETTINGS, PRICING, costItem, decode, displayGrid, encode, newItem, totals, type Item } from "./pricing.ts";

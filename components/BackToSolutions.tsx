@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, Calculator } from "lucide-react";
 import { hasLocale } from "@/lib/i18n";
-import { isPriced } from "@/lib/pricing";
+import { isPriced } from "@/lib/estimate";
 
 /** Product pages that already pin a bar to the bottom edge; the buttons sit above it. */
 const PAGES_WITH_BOTTOM_BAR = new Set(["meet8", "insight8", "agent8", "pulse8"]);

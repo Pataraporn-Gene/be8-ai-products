@@ -1,9 +1,11 @@
-/* Pricing model for the Insight8 Studio internal sales page (ported from the source script). */
+import "server-only";
 
-export type PlanKey = "standard" | "premium";
-export type PlanId = PlanKey | "customize";
+import type { PlanKey, Priced, SellPrices } from "./prices.ts";
+
+/* Pricing model for the Insight8 Studio internal sales page (ported from the source script). Server only: the page gets
+   `sellPrices()`. Names, formatting and types the browser needs are in prices.ts. */
+
 export const PLAN_KEYS: PlanKey[] = ["standard", "premium"];
-export const PLAN_NAMES: Record<PlanId, string> = { standard: "Standard", premium: "Premium", customize: "Customize" };
 
 export type ItemId =
   | "agent"
@@ -61,7 +63,6 @@ export type Cfg = Record<RateKey, number> & {
 export const DEFAULT_CFG: Cfg = { margin: 76, ai: "included", cur: "THB", cost: {}, ...DEF };
 
 export const CFG_KEY = "i8-pricing-cfg1";
-export const PLAN_KEY = "i8-pricing-v1";
 export const PRESENT_KEY = "i8-present";
 
 const okNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -111,8 +112,6 @@ export const groupTotal = (cfg: Cfg, g: "ours" | "gcp", k: PlanKey) =>
 
 const up5 = (n: number) => Math.ceil(n / 5) * 5;
 
-export type Priced = { q: number; year: number; extra: number; month: number };
-
 /* margin applies to our own costs only; the server is passed through at cost when included */
 export function reprice(cfg: Cfg): Record<PlanKey, Priced> {
   const perQ = cfg.thbQ / (1 - cfg.margin / 100);
@@ -125,20 +124,9 @@ export function reprice(cfg: Cfg): Record<PlanKey, Priced> {
   return { standard: build("standard", up5(perQ * 1.2)), premium: build("premium", up5(perQ)) };
 }
 
-export function money(cfg: Cfg, n: number) {
-  if (cfg.cur === "USD") {
-    let u = n / cfg.usd;
-    u = u >= 10000 ? Math.round(u / 100) * 100 : Math.round(u);
-    return "$" + u.toLocaleString("en-US");
-  }
-  return "฿" + n.toLocaleString("en-US");
-}
-/* per-question prices are small, so USD keeps cents */
-export const moneyQ = (cfg: Cfg, n: number) =>
-  cfg.cur === "USD" ? "$" + (n / cfg.usd).toFixed(2) : "฿" + n.toLocaleString("en-US");
-export const thb = (n: number) => (n < 0 ? "−฿" : "฿") + Math.abs(n).toLocaleString("en-US");
-export const fmt = (n: number) => n.toLocaleString("en-US");
+/** What the page shows, at the default cost model. */
+export const sellPrices = (cfg: Cfg = DEFAULT_CFG): SellPrices => ({
+  cur: cfg.cur, usd: cfg.usd, serverIncluded: cfg.ai === "included", setup: setupFee(cfg), priced: reprice(cfg),
+});
 
-/** Replace {key} placeholders in a template string. */
-export const fill = (s: string, v: Record<string, string | number>) =>
-  s.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m));
+export const thb = (n: number) => (n < 0 ? "−฿" : "฿") + Math.abs(n).toLocaleString("en-US");

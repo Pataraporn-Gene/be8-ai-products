@@ -1,4 +1,4 @@
-import { encode, type Saved } from "./pricing.ts";
+import { encode, type Saved } from "./estimate.ts";
 
 /** Whether the calculator opens its local view. `allowed` comes from the server (CALC_INTERNAL), `search` from the page URL. */
 export function localView(allowed: boolean, search: string): boolean {
