@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test --test-concurrency=${TEST_WORKERS:-2} lib/*.test.ts",
+    "test": "node --import ./scripts/server-only-hook.mjs --test --test-concurrency=${TEST_WORKERS:-2} lib/*.test.ts",
     "test:related": "node scripts/test-related.mjs"
   },
   "dependencies": {

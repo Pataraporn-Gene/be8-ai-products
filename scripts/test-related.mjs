@@ -40,7 +40,7 @@ if (tests.size === 0) {
 console.log(`Running: ${[...tests].join(" ")}`);
 const run = spawnSync(
   process.execPath,
-  ["--test", `--test-concurrency=${process.env.TEST_WORKERS || 2}`, ...tests],
+  ["--import", "./scripts/server-only-hook.mjs", "--test", `--test-concurrency=${process.env.TEST_WORKERS || 2}`, ...tests],
   { stdio: "inherit" },
 );
 process.exit(run.status ?? 1);
