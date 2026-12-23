@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_CFG, money, reprice, setupFee } from "../app/[lang]/insight8/pricing-model.ts";
+import { sellPrices } from "../app/[lang]/insight8/pricing-model.ts";
+import { money } from "../app/[lang]/insight8/prices.ts";
 import { PRICING } from "./pricing.ts";
 import { pickerRow, sellCases, sellRow } from "./sell-cases.ts";
 
@@ -18,11 +19,14 @@ test("every option of every product, THB and USD, VAT, committed use, discount, 
 });
 
 test("Insight8 page prices are identical", () => {
-  assert.deepEqual(reprice(DEFAULT_CFG), {
-    standard: { q: 2000, year: 1250000, extra: 50, month: 104167 },
-    premium: { q: 6000, year: 3560000, extra: 45, month: 296667 },
+  assert.deepEqual(sellPrices(), {
+    cur: "THB", usd: 33, serverIncluded: true, setup: 45000,
+    priced: {
+      standard: { q: 2000, year: 1250000, extra: 50, month: 104167 },
+      premium: { q: 6000, year: 3560000, extra: 45, month: 296667 },
+    },
   });
-  assert.equal(money(DEFAULT_CFG, setupFee(DEFAULT_CFG)), "฿45,000");
+  assert.equal(money(sellPrices(), sellPrices().setup), "฿45,000");
 });
 
 test("Meet8 page prices are identical", async () => {

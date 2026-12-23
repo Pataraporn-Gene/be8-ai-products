@@ -3,7 +3,7 @@ import type { Locale } from "@/lib/i18n";
 /*
  * Every user-visible string on the Insight8 Studio page.
  * Thai is the original copy, verbatim. English mirrors it with the same shape.
- * Templates use {name} placeholders (see `fill` in pricing-model.ts) so the objects stay
+ * Templates use {name} placeholders (see `fill` in prices.ts) so the objects stay
  * plain data that can be passed from the server page to client components.
  * Inside `why*` strings, **text** marks bold.
  */

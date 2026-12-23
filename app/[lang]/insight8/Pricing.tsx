@@ -9,30 +9,16 @@ import {
   type ReactNode,
 } from "react";
 import type { Insight8Content, MatrixCell } from "./content";
-import {
-  DEFAULT_CFG,
-  PLAN_KEY,
-  PLAN_NAMES,
-  fill,
-  fmt,
-  money,
-  moneyQ,
-  reprice,
-  setupFee,
-  type Cfg,
-  type PlanId,
-  type PlanKey,
-  type Priced,
-} from "./pricing-model";
+import { PLAN_KEY, PLAN_NAMES, fill, fmt, money, moneyQ, type PlanId, type PlanKey, type SellPrices } from "./prices";
 
 /* ---------- shared state ---------- */
 
 type Ctx = {
   t: Insight8Content;
-  cfg: Cfg;
+  cfg: SellPrices;
   plan: PlanId;
   setPlan: (p: PlanId) => void;
-  priced: Record<PlanKey, Priced>;
+  priced: SellPrices["priced"];
 };
 
 const PricingCtx = createContext<Ctx | null>(null);
@@ -44,11 +30,8 @@ function usePricing() {
 
 const isPlan = (v: unknown): v is PlanId => v === "standard" || v === "premium" || v === "customize";
 
-// Prices use the source's default cost model; the internal pricing bar and cost drawer are not part of this page.
-const PRICED = reprice(DEFAULT_CFG);
-
 /** Holds the selected plan and renders the page wrapper (`.p-insight8`). */
-export function PricingProvider({ t, children }: { t: Insight8Content; children: ReactNode }) {
+export function PricingProvider({ t, prices, children }: { t: Insight8Content; prices: SellPrices; children: ReactNode }) {
   const [plan, setPlan] = useState<PlanId>("premium");
   const [loaded, setLoaded] = useState(false);
 
@@ -71,7 +54,7 @@ export function PricingProvider({ t, children }: { t: Insight8Content; children:
     } catch {}
   }, [loaded, plan]);
 
-  const value: Ctx = { t, cfg: DEFAULT_CFG, plan, setPlan, priced: PRICED };
+  const value: Ctx = { t, cfg: prices, plan, setPlan, priced: prices.priced };
   return (
     <PricingCtx.Provider value={value}>
       <div className="p-insight8">{children}</div>
@@ -108,7 +91,7 @@ function withQty(tpl: string, q: number): ReactNode {
 export function PlanCards() {
   const { t, cfg, plan, setPlan, priced } = usePricing();
   const P = t.plans;
-  const setup = setupFee(cfg);
+  const setup = cfg.setup;
   const usd = cfg.cur === "USD";
 
   const priceCard = (k: PlanKey) => {
@@ -141,7 +124,7 @@ export function PlanCards() {
   const note =
     (usd ? fill(P.note.usd, { r: cfg.usd }) : P.note.thb) +
     P.note.vat +
-    (cfg.ai === "included" ? P.note.serverIncl : P.note.serverExcl) +
+    (cfg.serverIncluded ? P.note.serverIncl : P.note.serverExcl) +
     (setup ? fill(P.note.setup, { x: money(cfg, setup) }) : "") +
     P.note.draft;
 
@@ -278,7 +261,7 @@ export function BuyBar() {
   const [show, setShow] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const setup = setupFee(cfg);
+  const setup = cfg.setup;
 
   // the buy bar appears only once the pricing section is on screen
   useEffect(() => {
@@ -307,7 +290,7 @@ export function BuyBar() {
       q: fmt(p.q),
       x: moneyQ(cfg, p.extra),
       setup: setup ? fill(t.summary.setup, { x: money(cfg, setup) }) : "",
-      server: cfg.ai === "included" ? t.summary.serverIncl : t.summary.serverExcl,
+      server: cfg.serverIncluded ? t.summary.serverIncl : t.summary.serverExcl,
     });
   };
 

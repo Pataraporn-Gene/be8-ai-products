@@ -77,7 +77,6 @@ test("malformed or oversized request: 400, no crash", async () => {
     ["wrong version", JSON.stringify({ e: b64({ v: 2, i: [] }) })], ["items not a list", JSON.stringify({ e: b64({ v: 1, i: {} }) })],
     ["binary", new Uint8Array([0xff, 0xfe, 0x00])],
     ["too many bytes", JSON.stringify({ e: good, pad: "x".repeat(MAX_BODY) })],
-    ["too many products", JSON.stringify({ e: b64({ v: 1, i: Array.from({ length: client.MAX_ITEMS + 1 }, () => ["meet8", 20, {}, 1]) }) })],
   ];
   for (const [name, body] of bad) assert.equal((await post(body)).status, 400, name);
   // A body sent in pieces has no Content-Length: it is cut off at the limit too, without reading the rest.
@@ -85,6 +84,11 @@ test("malformed or oversized request: 400, no crash", async () => {
   const endless = new ReadableStream({ pull: (c) => void (pulled++, c.enqueue(new Uint8Array(16384).fill(120))) });
   assert.equal((await post(endless, { duplex: "half" } as RequestInit)).status, 400);
   assert.ok(pulled * 16384 < MAX_BODY * 3, `read ${pulled} chunks`);
+});
+
+test("more products than an estimate can hold: the first 50 are priced, as in a share link", async () => {
+  const many = btoa(JSON.stringify({ v: 1, i: Array.from({ length: client.MAX_ITEMS + 9 }, () => ["meet8", 20, {}, 1]) }));
+  assert.equal((await ask(many)).items.length, client.MAX_ITEMS);
 });
 
 test("values out of range are held at the limits, as in a share link", async () => {
@@ -104,7 +108,8 @@ test("old share links: same items and totals, and the customer link is written b
   for (const link of [OLD, OLD_STAFF]) {
     const d = client.decode(link)!;
     assert.deepEqual(d.items.map((i) => [i.pid, i.users, i.setup, i.size]), [["meet8", 45, true, "lean"], ["ask8", 30, true, "lean"], ["insight8", 20, true, "standard"], ["pulse8", 20, false, "lean"]]);
-    assert.deepEqual([d.cur, d.vat, d.s], ["USD", true, { rate: 34.2, dayRate: 15000, discount: 8, cud: true }]);
+    const { rate, dayRate, discount, cud } = d.s;
+    assert.deepEqual([d.cur, d.vat, rate, dayRate, discount, cud], ["USD", true, 34.2, 15000, 8, true]);
     assert.equal(client.encode(d, { internal: false }), OLD);
     assert.equal(client.encode(d), link);
     const { USD } = await ask(link);

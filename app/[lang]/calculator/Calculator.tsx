@@ -6,19 +6,19 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Check, ChevronDown, TriangleAlert, Copy, Link2, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import { LangSwitch } from "@/components/LangSwitch";
 import { productIcons } from "@/components/productIcons";
-import type { Locale } from "@/lib/i18n";
+import type { Locale, Localized } from "@/lib/i18n";
 import { products } from "@/lib/products";
 import {
   DEFAULT_SETTINGS,
+  MAX_ITEMS,
   MIN_USERS,
-  PRICING,
+  PRODUCTS,
   badgesOf,
   billedUsers,
   choiceIndex,
   optionIndex,
   setupDaysOf,
   decode,
-  displayGrid,
   isPriced,
   licenseOf,
   values,
@@ -27,26 +27,28 @@ import {
   toDisplay,
   encode,
   newItem,
-  totals,
+  type Cur,
   type Item,
-  type ItemCost,
-  type Line,
-  type ShownItem,
+  type Quote,
+  type RowText,
+  type SellItem,
   type Settings,
-} from "@/lib/pricing";
+} from "@/lib/estimate";
 import { getCalcCopy, type CalcCopy } from "./copy";
+import { useQuote } from "./useQuote";
 
 const STROKE = 1.75;
-type Cur = "THB" | "USD";
 const byId = Object.fromEntries(products.map((p) => [p.id, p]));
 const CATALOG = products.filter((p) => isPriced(p.id));
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 type Fmt = {
-  /** An amount already converted and rounded (from displayGrid). */
-  whole: (n: number) => string;
+  /** An amount already converted and rounded (from the server's answer); a dash while there is no answer yet. */
+  whole: (n: number | undefined) => string;
   /** A unit price: two decimals when it is not a whole number. */
   price: (usd: number) => string;
+  /** The same for a unit price already converted (from the server's answer). */
+  priced: (n: number) => string;
   /** Converted unit price, for "units × price" lines. */
   priceValue: (usd: number) => number;
   /** Small per-unit rates such as US$0.076 per minute. */
@@ -65,15 +67,14 @@ function makeFmt(cur: Cur, rate: number, lang: Locale): Fmt {
   const nfInput = new Intl.NumberFormat(loc, { maximumFractionDigits: 6 });
   const nfUnit = new Intl.NumberFormat(loc, { minimumFractionDigits: 2, maximumFractionDigits: cur === "USD" ? 3 : 2 });
   const sign = cur === "THB" ? "฿" : "$";
-  const whole = (n: number) => sign + nf.format(n);
+  const whole = (n: number | undefined) => (n === undefined ? "—" : sign + nf.format(n));
+  const priced = (v: number) => sign + (Number.isInteger(v) ? nf : nf2).format(v);
   const priceValue = (usd: number) => roundPrice(toDisplay(usd, d));
   return {
     whole,
     priceValue,
-    price: (usd) => {
-      const v = priceValue(usd);
-      return sign + (Number.isInteger(v) ? nf : nf2).format(v);
-    },
+    priced,
+    price: (usd) => priced(priceValue(usd)),
     unit: (usd) => sign + nfUnit.format(toDisplay(usd, d)),
     num: (n) => nf.format(n),
     input: (n) => nfInput.format(n),
@@ -142,16 +143,20 @@ export function Calculator({ lang }: { lang: Locale }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, [lang]);
 
+  const { got, fresh, failed, retry } = useQuote(lang, items, s, internal);
+  const staff = got?.answer.staff;
+  const isStaff = !!staff;
+
   // Keep the URL in sync so reload, back and "copy link" all carry the estimate.
   useEffect(() => {
     if (!ready) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("add");
-    url.hash = items.length ? encode({ v: 1, items, s, cur, vat }, { internal }) : "";
+    url.hash = items.length ? encode({ v: 1, items, s, cur, vat }, { internal: isStaff }) : "";
     window.history.replaceState(null, "", url);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the URL for the language links
     setHere(`/calculator${url.search}${url.hash}`);
-  }, [ready, items, s, cur, vat, internal]);
+  }, [ready, items, s, cur, vat, isStaff]);
 
   useEffect(() => {
     if (!toast) return;
@@ -165,21 +170,26 @@ export function Calculator({ lang }: { lang: Locale }) {
     return () => clearTimeout(t);
   }, [removed]);
 
-  const t = useMemo(() => totals(items, s), [items, s]);
   const f = useMemo(() => makeFmt(cur, s.rate, lang), [cur, s.rate, lang]);
-  const g = useMemo(() => displayGrid(t, { cur, rate: s.rate, vat: false }, s), [t, cur, s]);
-  const withVat = (n: number) => (vat ? n + vatOf(n) : n);
+  /** What the server answered, in the currency on screen. Undefined until the first answer; an empty estimate needs none. */
+  const g = got?.answer[cur];
+  const none = items.length ? undefined : 0;
+  const withVat = (n: number | undefined) => (vat && n !== undefined ? n + vatOf(n) : n);
   /** Hosting table cells: the currency is in the column header, so plain numbers keep it narrow. */
   const n0 = (n: number) => f.num(n);
-  const cell = (id: string) => g.items.find((i) => i.uid === id);
   /** Per-user price makes sense for one product only; the one-time sum adds every license and setup. */
-  const single = g.items.length === 1 ? g.items[0] : undefined;
-  const oneTime = g.items.reduce((a, i) => a + i.license + i.setup, 0);
-  /** The same item bought another way, rounded exactly as the card would show it (for the comparison table). */
-  const preview = (it: Item) => displayGrid(totals([it], s), { cur, rate: s.rate, vat: false }, s).items[0];
+  const single = g?.items.length === 1 ? g.items[0] : undefined;
+  const oneTime = g?.items.reduce((a, i) => a + i.license + i.setup, 0) ?? 0;
   const counts = items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.pid]: (a[i.pid] ?? 0) + 1 }), {});
 
+  /** True when one more product fits; says so when it does not. */
+  const room = () => {
+    if (items.length < MAX_ITEMS) return true;
+    setToast(c.maxItems(MAX_ITEMS));
+    return false;
+  };
   const add = (pid: string) => {
+    if (!room()) return;
     const item = newItem(pid, uid());
     setItems((xs) => [...xs, item]);
     requestAnimationFrame(() => document.getElementById(`item-${item.uid}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
@@ -197,7 +207,7 @@ export function Calculator({ lang }: { lang: Locale }) {
     setRemoved(null);
   };
   const duplicate = (id: string) =>
-    setItems((xs) => {
+    room() && setItems((xs) => {
       const at = xs.findIndex((x) => x.uid === id);
       return at < 0 ? xs : [...xs.slice(0, at + 1), { ...xs[at], uid: uid(), inputs: { ...xs[at].inputs } }, ...xs.slice(at + 1)];
     });
@@ -210,7 +220,7 @@ export function Calculator({ lang }: { lang: Locale }) {
     });
   const copyLink = async () => {
     try {
-      // Always a customer link: no internal view, no partner settings.
+      // Always a customer link: no staff view, no staff settings.
       const url = new URL(window.location.href);
       url.searchParams.delete("internal");
       url.hash = encode({ v: 1, items, s, cur, vat }, { internal: false });
@@ -253,14 +263,14 @@ export function Calculator({ lang }: { lang: Locale }) {
             </ul>
           </details>
           <p className="calc-printdate">{c.printedOn(today)}</p>
-          {internal && (
+          {staff && (
             <p className="calc-internal" role="note">
-              <strong>{c.internalBadge}</strong> {c.internalHint}
+              <strong>{staff.title[lang]}</strong> {staff.hint[lang]}
             </p>
           )}
         </div>
 
-        <div className="calc-grid" data-has-items={items.length > 0 || undefined}>
+        <div className="calc-grid" data-has-items={items.length > 0 || undefined} data-stale={!fresh || undefined}>
           <div className="calc-left">
             <section className="calc-add" aria-labelledby="add-h">
               <div className="calc-sechead">
@@ -269,7 +279,7 @@ export function Calculator({ lang }: { lang: Locale }) {
               </div>
               <ul className="calc-catalog" data-compact={items.length > 0 || undefined}>
                 {CATALOG.map((p) => {
-                  const pr = PRICING[p.id];
+                  const pr = PRODUCTS[p.id];
                   const Icon = productIcons[p.icon];
                   const n = counts[p.id] ?? 0;
                   return (
@@ -316,29 +326,33 @@ export function Calculator({ lang }: { lang: Locale }) {
                   <p>{c.emptyP}</p>
                 </div>
               )}
-              {t.items.map(({ item, cost }) => (
+              {items.map((item) => {
+                const at = got ? got.uids.indexOf(item.uid) : -1;
+                return (
                 <ItemCard
                   key={item.uid}
                   item={item}
-                  cost={cost}
-                  shown={cell(item.uid)}
-                  preview={preview}
+                  said={got?.answer.items[at]}
+                  shown={g?.items[at]}
+                  compare={g?.compare[at]}
+                  notes={staff?.[cur].notes[at]}
                   c={c}
                   f={f}
                   lang={lang}
-                  internal={internal}
-                  discount={s.discount}
+                  discount={got?.answer.discount ?? 0}
                   open={!collapsed.has(item.uid)}
+                  failed={failed}
                   onToggle={() => toggle(item.uid)}
                   onChange={(patch) => update(item.uid, patch)}
                   onRemove={() => remove(item.uid)}
                   onDuplicate={() => duplicate(item.uid)}
                 />
-              ))}
+                );
+              })}
             </section>
           </div>
 
-          <aside className="calc-summary" id="summary" aria-labelledby="sum-h">
+          <aside className="calc-summary" id="summary" aria-labelledby="sum-h" aria-busy={!fresh && !failed}>
             <div className="calc-sum-in calc-sum-top">
               <div className="calc-sum-head">
                 <h2 id="sum-h">{c.summaryH}</h2>
@@ -351,21 +365,27 @@ export function Calculator({ lang }: { lang: Locale }) {
                 </div>
               </div>
 
+              {failed && (
+                <p className="calc-warn">
+                  <TriangleAlert size={16} strokeWidth={STROKE} aria-hidden />
+                  <span>{got ? c.notUpdated : c.notLoaded}</span>
+                </p>
+              )}
               <p className="calc-run calc-run-main">
                 <span>
                   {c.running}
                   {vat && <small className="calc-run-tag">{c.exVat}</small>}
                 </span>
-                <strong>{f.whole(g.monthly)}</strong>
+                <strong className="calc-fig">{f.whole(g?.monthly ?? none)}</strong>
               </p>
               {(single?.perUser || oneTime > 0) && (
-                <p className="calc-run-sub">
+                <p className="calc-run-sub calc-fig">
                   {single?.perUser && <span>{c.sayPerUser(f.whole(single.perUser.monthly))}</span>}
                   {oneTime > 0 && <span>{c.sayOnce} <strong>{f.whole(oneTime)}</strong></span>}
                 </p>
               )}
-              {g.monthly > 0 && (
-                <dl className="calc-month">
+              {g && g.monthly > 0 && (
+                <dl className="calc-month calc-fig">
                   {[
                     [c.monthInfra, g.month.cloud],
                     [c.monthAi, g.month.ai],
@@ -378,25 +398,25 @@ export function Calculator({ lang }: { lang: Locale }) {
                   ))}
                 </dl>
               )}
-              <dl className="calc-big">
-                {[
-                  [c.firstYear, g.year1],
-                  [c.fiveYear, g.tco],
-                ].map(([label, ex]) => (
-                  <div key={label as string}>
+              <dl className="calc-big calc-fig">
+                {([
+                  [c.firstYear, g?.year1 ?? none],
+                  [c.fiveYear, g?.tco ?? none],
+                ] as const).map(([label, ex]) => (
+                  <div key={label}>
                     <dt>{label}</dt>
-                    <dd>{f.whole(withVat(ex as number))}</dd>
-                    {vat && (
-                      <dd className="calc-vatline" data-ex={ex} data-vat={vatOf(ex as number)}>
-                        {c.exVat} {f.whole(ex as number)} + VAT {f.whole(vatOf(ex as number))}
+                    <dd>{f.whole(withVat(ex))}</dd>
+                    {vat && ex !== undefined && (
+                      <dd className="calc-vatline" data-ex={ex} data-vat={vatOf(ex)}>
+                        {c.exVat} {f.whole(ex)} + VAT {f.whole(vatOf(ex))}
                       </dd>
                     )}
                   </div>
                 ))}
               </dl>
               {!vat && <p className="calc-hint calc-big-note">{c.exVatTotal}</p>}
-              {g.hosting.total.total > 0 && (
-                <p className="calc-run calc-run-host">
+              {g && g.hosting.total.total > 0 && (
+                <p className="calc-run calc-run-host calc-fig">
                   <span>{c.hostingLine}</span>
                   <strong>{f.whole(g.hosting.total.total)}</strong>
                 </p>
@@ -410,9 +430,9 @@ export function Calculator({ lang }: { lang: Locale }) {
               <div className="calc-actions">
                 <button type="button" className="calc-btn calc-btn-primary" onClick={copyLink} disabled={!items.length}>
                   <Link2 size={16} strokeWidth={STROKE} aria-hidden />
-                  {internal ? c.copyCustomer : c.copy}
+                  {staff ? c.copyCustomer : c.copy}
                 </button>
-                <button type="button" className="calc-btn" onClick={() => window.print()} disabled={!items.length}>
+                <button type="button" className="calc-btn" onClick={() => window.print()} disabled={!items.length || !fresh}>
                   <Printer size={16} strokeWidth={STROKE} aria-hidden />
                   {c.print}
                 </button>
@@ -427,7 +447,7 @@ export function Calculator({ lang }: { lang: Locale }) {
             <details className="calc-more">
               <summary>{c.moreShow}</summary>
 
-              {t.items.length > 0 && (
+              {got && g && (
                 <>
                   <h3 className="calc-sub">{c.perProduct}</h3>
                   <table className="calc-table">
@@ -440,11 +460,11 @@ export function Calculator({ lang }: { lang: Locale }) {
                     </thead>
                     {vat && <caption className="calc-cap">{c.exVatNote}</caption>}
                     <tbody>
-                      {t.items.map(({ item }) => (
-                        <tr key={item.uid}>
-                          <th scope="row">{byId[item.pid].name}</th>
-                          <td>{f.whole(cell(item.uid)?.year1 ?? 0)}</td>
-                          <td>{f.whole(cell(item.uid)?.total ?? 0)}</td>
+                      {got.answer.items.map(({ pid }, i) => (
+                        <tr key={got.uids[i]}>
+                          <th scope="row">{byId[pid].name}</th>
+                          <td>{f.whole(g.items[i].year1)}</td>
+                          <td>{f.whole(g.items[i].total)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -461,19 +481,19 @@ export function Calculator({ lang }: { lang: Locale }) {
                       </tr>
                     </thead>
                     {g.hosting.rows.map((r, i) => {
-                      const { item, cost } = t.items[i];
-                      const direct = (g.items[i]?.lines ?? []).filter((l) => l.payer === "direct");
+                      const { pid, lines } = got.answer.items[i];
+                      const direct = g.items[i].lines.filter((l) => l.payer === "direct");
                       // Everything billed by Beryl8 (Meet8 subscription or Google Cloud through Beryl8): nothing paid to providers. Skip here, not in g.hosting.rows (paired by index).
                       if (direct.length === 0) return null;
                       return (
-                        <tbody key={r.uid} className="calc-host-group">
+                        <tbody key={got.uids[i]} className="calc-host-group">
                           <tr className="calc-host-prod">
-                            <th scope="rowgroup">{byId[item.pid].name}</th>
+                            <th scope="rowgroup">{byId[pid].name}</th>
                             <td>{n0(r.total)}</td>
                             <td>{n0(r.total * 12)}</td>
                           </tr>
                           {showHost && direct.map((l) => {
-                            const src = cost.lines.find((x) => x.id === l.id);
+                            const src = lines.find((x) => x.id === l.id);
                             const label = (src?.label[lang] ?? l.id).replace(/^Google Cloud · /, "");
                             return (
                               <tr key={l.id} className="calc-host-line">
@@ -586,33 +606,30 @@ export function Calculator({ lang }: { lang: Locale }) {
                 </summary>
                 <div className="calc-fields">
                   <NumField label={c.rate} value={s.rate} min={1} max={1000} step={0.5} invalid={c.invalid} keep={(v) => c.keep(String(v))} overMax={(v) => c.overMax(String(v))} onChange={(v) => setS({ ...s, rate: v })} />
-                  <NumField label={c.dayRate} value={s.dayRate} step={1000} invalid={c.invalid} keep={(v) => c.keep(f.num(v))} onChange={(v) => setS({ ...s, dayRate: v })} />
-                  {internal && (
+                  <NumField label={c.dayRate} value={s.dayRate} max={1e7} step={1000} invalid={c.invalid} keep={(v) => c.keep(f.num(v))} overMax={(v) => c.overMax(f.num(v))} onChange={(v) => setS({ ...s, dayRate: v })} />
+                  {staff && (
                     <>
                       <NumField label={c.discountIn} value={s.discount} max={100} step={1} invalid={c.invalid} keep={(v) => c.keep(`${v}%`)} overMax={(v) => c.overMax(`${v}%`)} onChange={(v) => setS({ ...s, discount: v })} />
-                      <label className="calc-check">
-                        <input type="checkbox" checked={s.viaPartner} onChange={(e) => setS({ ...s, viaPartner: e.target.checked })} />
-                        {c.viaPartner}
-                      </label>
-                      {s.viaPartner && (
-                        <NumField label={c.partner} value={s.partner} max={100} step={5} invalid={c.invalid} keep={(v) => c.keep(`${v}%`)} overMax={(v) => c.overMax(`${v}%`)} onChange={(v) => setS({ ...s, partner: v })} />
-                      )}
+                      {staff.fields.map(({ key, label, value, max, step }) => typeof value === "boolean" ? (
+                        <label key={key} className="calc-check">
+                          <input type="checkbox" checked={s[key] === undefined ? value : s[key] === true} onChange={(e) => setS({ ...s, [key]: e.target.checked })} />
+                          {label[lang]}
+                        </label>
+                      ) : (
+                        <NumField key={key} label={label[lang]} value={Number(s[key] ?? value)} max={max} step={step} invalid={c.invalid} keep={(v) => c.keep(String(v))} overMax={(v) => c.overMax(String(v))} onChange={(v) => setS({ ...s, [key]: v })} />
+                      ))}
                     </>
                   )}
                 </div>
               </details>
 
-              {internal && t.items.length > 0 && (
+              {staff && (
                 <div className="calc-int">
-                  <h3 className="calc-sub">{c.internalH}</h3>
+                  <h3 className="calc-sub">{staff.heading[lang]}</h3>
                   <dl>
-                    <div><dt>{c.revenue}</dt><dd>{f.whole(g.internal.revenue)}</dd></div>
-                    {s.viaPartner && <div><dt>{c.partnerShare}</dt><dd>−{f.whole(g.internal.partnerShare)}</dd></div>}
-                    <div><dt>{c.usageCost}</dt><dd>−{f.whole(g.internal.usageCost)}</dd></div>
-                    <div className="calc-int-net"><dt>{c.net}</dt><dd>{f.whole(g.internal.net)}</dd></div>
-                    {t.internal.usageCost > 0 && (
-                      <div><dt>{c.usageMargin}</dt><dd>{Math.round(t.internal.usageMargin * 100)}%</dd></div>
-                    )}
+                    {staff[cur].rows.map((r) => (
+                      <div key={r.label.en} className={r.strong ? "calc-int-net" : undefined}><dt>{r.label[lang]}</dt><dd>{r.value}</dd></div>
+                    ))}
                   </dl>
                 </div>
               )}
@@ -626,20 +643,26 @@ export function Calculator({ lang }: { lang: Locale }) {
       </main>
 
       {items.length > 0 && (
-        <div className="calc-bar">
+        <div className="calc-bar" data-stale={!fresh || undefined}>
           <div>
             <span>{c.perMonth}{vat ? ` · ${c.exVat}` : ""}</span>
-            <strong>{f.whole(g.monthly)}</strong>
+            <strong className="calc-fig">{f.whole(g?.monthly)}</strong>
           </div>
           <div>
             <span>{c.firstYear}</span>
-            <strong>{f.whole(withVat(g.year1))}</strong>
+            <strong className="calc-fig">{f.whole(withVat(g?.year1))}</strong>
           </div>
           <a href="#summary" className="calc-btn calc-btn-primary">{c.viewSummary}</a>
         </div>
       )}
 
       <div className="calc-toasts" aria-live="polite">
+        {failed && (
+          <div className="calc-toast">
+            {c.failed}
+            <button type="button" onClick={retry}>{c.retry}</button>
+          </div>
+        )}
         {removed && (
           <div className="calc-toast">
             {c.removed(byId[removed.item.pid].name)}
@@ -657,23 +680,26 @@ export function Calculator({ lang }: { lang: Locale }) {
 
 function ItemCard(props: {
   item: Item;
-  cost: ItemCost;
-  shown?: ShownItem;
-  preview: (it: Item) => ShownItem | undefined;
+  /** The server's answer for this item: row text, amounts and the comparison table. Missing until it first answers. */
+  said?: Quote["items"][number];
+  shown?: SellItem;
+  compare?: Quote[Cur]["compare"][number];
+  notes?: Record<string, Localized>;
   c: CalcCopy;
   f: Fmt;
   lang: Locale;
-  internal: boolean;
   discount: number;
   open: boolean;
+  /** The server could not be reached for the figures. */
+  failed: boolean;
   onToggle: () => void;
   onChange: (patch: Partial<Item>) => void;
   onRemove: () => void;
   onDuplicate: () => void;
 }) {
-  const { item, cost, c, f, lang, internal, discount, open } = props;
+  const { item, said, notes, c, f, lang, discount, open } = props;
   const p = byId[item.pid];
-  const pr = PRICING[item.pid];
+  const pr = PRODUCTS[item.pid];
   const Icon = productIcons[p.icon];
   const bodyId = `body-${item.uid}`;
   const billed = billedUsers(item);
@@ -688,8 +714,8 @@ function ItemCard(props: {
     id === compareInput?.id && pr.switchTo ? pr.switchTo(vals, billed, k) : { ...item.inputs, [id]: k };
   const sh = props.shown;
   const shownLine = (id: string) => sh?.lines.find((l) => l.id === id);
-  const beryl8Lines = cost.lines.filter((l) => l.payer === "beryl8");
-  const directLines = cost.lines.filter((l) => l.payer === "direct");
+  const beryl8Lines = said?.lines.filter((l) => l.payer === "beryl8") ?? [];
+  const directLines = said?.lines.filter((l) => l.payer === "direct") ?? [];
 
   return (
     <article className="calc-item" id={`item-${item.uid}`} aria-label={p.name}>
@@ -708,13 +734,13 @@ function ItemCard(props: {
             </span>
           </span>
           <span className="calc-item-tot">
-            <span className="calc-item-month">
-              {c.perMonth} <strong>{f.whole(sh ? sh.monthlyBeryl8 + sh.monthlyDirect : 0)}</strong>
+            <span className="calc-item-month calc-fig">
+              {c.perMonth} <strong>{f.whole(sh && sh.monthlyBeryl8 + sh.monthlyDirect)}</strong>
               {!open && sh?.perUser && <small>{f.whole(sh.perUser.monthly)} {c.perUserShort}</small>}
             </span>
             {/* Open cards say the rest in their price sentence; a closed card keeps its totals in view. */}
-            {!open && <span>{c.firstYear} <strong>{f.whole(sh?.year1 ?? 0)}</strong></span>}
-            {!open && <span>{c.fiveYear} <strong>{f.whole(sh?.total ?? 0)}</strong></span>}
+            {!open && <span className="calc-fig">{c.firstYear} <strong>{f.whole(sh?.year1)}</strong></span>}
+            {!open && <span className="calc-fig">{c.fiveYear} <strong>{f.whole(sh?.total)}</strong></span>}
           </span>
           <ChevronDown className="calc-chev" size={18} strokeWidth={STROKE} aria-hidden />
           <span className="sr-only">{open ? c.collapse : c.expand}</span>
@@ -730,9 +756,10 @@ function ItemCard(props: {
       </header>
 
       <div className="calc-item-body" id={bodyId} hidden={!open}>
-        {sh && (
-          <p className="calc-say">
-            {lic !== null && <>{c.sayUsers(f.num(billed))} </>}
+        {!sh && <p className="calc-say">{props.failed ? c.notLoaded : c.loading}</p>}
+        {sh && said && (
+          <p className="calc-say calc-fig">
+            {said.seats > 0 && <>{c.sayUsers(f.num(said.seats))} </>}
             {c.sayPay} <strong>{f.whole(sh.monthlyBeryl8 + sh.monthlyDirect)}</strong> {c.sayMonth}
             {sh.perUser && <> ({c.sayPerUser(f.whole(sh.perUser.monthly))})</>}
             {sh.license + sh.setup > 0 && (
@@ -762,11 +789,9 @@ function ItemCard(props: {
 
         {compareInput?.choices && (() => {
           const rows = compareInput.choices.map((choice, k) => {
-            const it = { ...item, inputs: switchInputs(compareInput.id, k) };
-            const v = props.preview(it);
-            return { k, choice, monthly: v ? v.monthlyBeryl8 + v.monthlyDirect : 0, year1: v?.year1 ?? 0, total: v?.total ?? 0, perUser: v?.perUser?.monthly };
+            return { k, choice, ...props.compare?.[k] };
           });
-          const cheapest = (key: "monthly" | "total") => rows.reduce((a, r) => (r[key] < a[key] ? r : a)).k;
+          const cheapest = (key: "monthly" | "total") => (props.compare ? rows.reduce((a, r) => ((r[key] ?? 0) < (a[key] ?? 0) ? r : a)).k : undefined);
           const cheapMonth = cheapest("monthly");
           const cheap5 = cheapest("total");
           return (
@@ -800,10 +825,10 @@ function ItemCard(props: {
                               </span>
                             </button>
                           </th>
-                          <td data-label={c.compareCols[1]}>{f.whole(r.monthly)}</td>
-                          <td data-label={c.compareCols[2]}>{f.whole(r.year1)}</td>
-                          <td data-label={c.compareCols[3]}>{f.whole(r.total)}</td>
-                          <td data-label={c.compareCols[4]}>{r.perUser !== undefined ? f.whole(r.perUser) : "—"}</td>
+                          <td data-label={c.compareCols[1]} className="calc-fig">{f.whole(r.monthly)}</td>
+                          <td data-label={c.compareCols[2]} className="calc-fig">{f.whole(r.year1)}</td>
+                          <td data-label={c.compareCols[3]} className="calc-fig">{f.whole(r.total)}</td>
+                          <td data-label={c.compareCols[4]} className="calc-fig">{f.whole(r.perUser ?? undefined)}</td>
                         </tr>
                       );
                     })}
@@ -896,42 +921,44 @@ function ItemCard(props: {
 
         <details className="calc-break-wrap">
           <summary>{c.breakdownShow}</summary>
-        <div className="calc-break">
+        {!(sh && said) ? <p className="calc-hint">{props.failed ? c.notLoaded : c.loading}</p> : (
+        <div className="calc-break calc-fig">
           <BreakGroup title={c.oneTime}>
-            {lic !== null && lic > 0 && (
+            {sh.unitPrice > 0 && (
               <Row
                 label={c.license}
-                detail={`${f.num(billed)} × ${f.price(lic)}${discount > 0 ? ` · ${c.discount(discount)}` : ""}`}
-                value={f.whole(sh?.license ?? 0)}
+                detail={`${f.num(said.seats)} × ${f.priced(sh.unitPrice)}${discount > 0 ? ` · ${c.discount(discount)}` : ""}`}
+                value={f.whole(sh.license)}
               />
             )}
-            {sh && sh.setup > 0 && <Row label={c.impl} detail={c.days(setupDaysOf(item))} value={f.whole(sh?.setup ?? 0)} />}
-            {!(lic !== null && lic > 0) && !(sh && sh.setup > 0) && <Row label={c.none} value="—" />}
+            {sh.setup > 0 && <Row label={c.impl} detail={c.days(said.setupDays)} value={f.whole(sh.setup)} />}
+            {!(sh.unitPrice > 0) && !(sh.setup > 0) && <Row label={c.none} value="—" />}
           </BreakGroup>
 
-          {lic !== null && lic > 0 && (
+          {sh.unitPrice > 0 && (
             <BreakGroup title={c.yearly}>
-              <Row label={c.ma} value={f.whole(sh?.ma ?? 0)} />
+              <Row label={c.ma} value={f.whole(sh.ma)} />
             </BreakGroup>
           )}
 
           <BreakGroup title={`${c.monthly} · ${c.byBeryl8}`}>
             {beryl8Lines.length === 0 && <Row label={c.none} value="—" />}
-            <Lines lines={beryl8Lines} shownLine={shownLine} f={f} c={c} lang={lang} internal={internal} />
+            <Lines lines={beryl8Lines} shownLine={shownLine} f={f} c={c} lang={lang} notes={notes} />
           </BreakGroup>
 
           <BreakGroup title={`${c.monthly} · ${c.direct}`}>
             {directLines.length === 0 && <Row label={c.none} value="—" />}
-            <Lines lines={directLines} shownLine={shownLine} f={f} c={c} lang={lang} internal={false} />
+            <Lines lines={directLines} shownLine={shownLine} f={f} c={c} lang={lang} />
           </BreakGroup>
 
-          {sh?.perUser && (
+          {sh.perUser && (
             <BreakGroup title={c.perUserH}>
               <Row label={c.perUserMonthly} detail={c.perUserMonthlyHint} value={f.whole(sh.perUser.monthly)} />
               <Row label={c.perUserAvg} detail={c.perUserAvgHint} value={f.whole(sh.perUser.avgMonthly)} />
             </BreakGroup>
           )}
         </div>
+        )}
         </details>
 
         {pr.notes.length > 0 && (
@@ -970,15 +997,15 @@ function Row({ label, detail, value, extra }: { label: ReactNode; detail?: strin
 }
 
 /** Rows of one payer. Three or more Google Cloud services fold into one subtotal row that opens on request. */
-function Lines({ lines, shownLine, f, c, lang, internal }: { lines: Line[]; shownLine: (id: string) => { sell: number; cost: number } | undefined; f: Fmt; c: CalcCopy; lang: Locale; internal: boolean }) {
+function Lines({ lines, shownLine, f, c, lang, notes }: { lines: RowText[]; shownLine: (id: string) => { sell: number } | undefined; f: Fmt; c: CalcCopy; lang: Locale; notes?: Record<string, Localized> }) {
   const cloud = lines.filter((l) => l.kind === "cloud");
   const fold = cloud.length >= 3;
   const rest = fold ? lines.filter((l) => l.kind !== "cloud") : lines;
-  const sum = (k: "sell" | "cost") => cloud.reduce((a, l) => a + (shownLine(l.id)?.[k] ?? 0), 0);
+  const sum = cloud.reduce((a, l) => a + (shownLine(l.id)?.sell ?? 0), 0);
   return (
     <>
       {rest.map((l) => (
-        <LineRow key={l.id} l={l} shown={shownLine(l.id)} f={f} c={c} lang={lang} internal={internal} />
+        <LineRow key={l.id} l={l} sell={shownLine(l.id)?.sell} f={f} c={c} lang={lang} note={notes?.[l.id]} />
       ))}
       {fold && (
         <div className="calc-row calc-row-group">
@@ -988,13 +1015,13 @@ function Lines({ lines, shownLine, f, c, lang, internal }: { lines: Line[]; show
                 {c.cloudGroup(cloud.length)}
                 <Badges lines={cloud} c={c} />
                 <small>{c.cloudShow}</small>
-                {internal && <small className="calc-cost">{c.cost} {f.whole(sum("cost"))} · {c.margin} {sum("sell") > 0 ? Math.round(((sum("sell") - sum("cost")) / sum("sell")) * 100) : 0}%</small>}
+                {notes?.cloud && <small className="calc-note">{notes.cloud[lang]}</small>}
               </span>
-              <span className="calc-group-value">{f.whole(sum("sell"))}</span>
+              <span className="calc-group-value">{f.whole(sum)}</span>
             </summary>
             <dl>
               {cloud.map((l) => (
-                <LineRow key={l.id} l={l} shown={shownLine(l.id)} f={f} c={c} lang={lang} internal={internal} />
+                <LineRow key={l.id} l={l} sell={shownLine(l.id)?.sell} f={f} c={c} lang={lang} note={notes?.[l.id]} />
               ))}
             </dl>
           </details>
@@ -1004,10 +1031,7 @@ function Lines({ lines, shownLine, f, c, lang, internal }: { lines: Line[]; show
   );
 }
 
-function LineRow({ l, shown, f, c, lang, internal }: { l: Line; shown?: { sell: number; cost: number }; f: Fmt; c: CalcCopy; lang: Locale; internal: boolean }) {
-  const sell = shown?.sell ?? 0;
-  const cost = shown?.cost ?? 0;
-  const margin = sell > 0 ? Math.round(((sell - cost) / sell) * 100) : 0;
+function LineRow({ l, sell, f, c, lang, note }: { l: RowText; sell?: number; f: Fmt; c: CalcCopy; lang: Locale; note?: Localized }) {
   return (
     <Row
       label={
@@ -1018,13 +1042,13 @@ function LineRow({ l, shown, f, c, lang, internal }: { l: Line; shown?: { sell: 
       }
       detail={l.detail?.[lang]}
       value={f.whole(sell)}
-      extra={internal && <small className="calc-cost">{c.cost} {f.whole(cost)} · {c.margin} {margin}%</small>}
+      extra={note && <small className="calc-note">{note[lang]}</small>}
     />
   );
 }
 
 /** "Estimate (unverified)" and/or "Draft price" tags for a row, or for a folded group of rows (see `badgesOf`). */
-function Badges({ lines, c }: { lines: Line[]; c: CalcCopy }) {
+function Badges({ lines, c }: { lines: RowText[]; c: CalcCopy }) {
   return badgesOf(lines).map((b) => (
     <span key={b} className="calc-tag" data-badge={b} title={b === "estimate" ? c.estimateHint : c.draftHint}>
       {b === "estimate" ? c.estimate : c.draft}

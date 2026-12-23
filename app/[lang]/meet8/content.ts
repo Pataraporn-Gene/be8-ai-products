@@ -1,3 +1,4 @@
+import "server-only";
 import type { Locale } from "@/lib/i18n";
 
 /* ------------------------------------------------------------------
@@ -28,7 +29,6 @@ export const PLANS = {
 } as const;
 
 export type PlanKey = keyof typeof PLANS;
-export const isPlanKey = (v: unknown): v is PlanKey => typeof v === "string" && v in PLANS;
 
 const baht = (n: number) => "฿" + n.toLocaleString("en-US");
 const hrs = (n: number) => n.toLocaleString("en-US");

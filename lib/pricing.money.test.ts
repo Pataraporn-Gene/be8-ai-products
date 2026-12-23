@@ -1,6 +1,6 @@
 // Money oracles for the calculator. Every expected value is a literal worked out by hand
 // from the 2026-11-09 pricing decision, not produced by running the code under test.
-// Run: node --test lib/pricing.money.test.ts
+// Run: node --import ./scripts/server-only-hook.mjs --test lib/pricing.money.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

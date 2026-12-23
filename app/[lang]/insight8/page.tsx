@@ -15,6 +15,7 @@ import {
   PricingProvider,
   ScrollProgress,
 } from "./Pricing";
+import { sellPrices } from "./pricing-model";
 import { ScreenSwitcher, Tour } from "./Showcase";
 import "./insight8.css";
 
@@ -84,7 +85,7 @@ function Wrap({
   children: React.ReactNode;
 }) {
   return SHOW_PRICING ? (
-    <PricingProvider t={t}>{children}</PricingProvider>
+    <PricingProvider t={t} prices={sellPrices()}>{children}</PricingProvider>
   ) : (
     <>{children}</>
   );
