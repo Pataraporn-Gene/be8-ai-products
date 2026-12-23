@@ -40,7 +40,7 @@ export type Input = {
 
 export type Badge = "estimate" | "draft";
 /** Badges for one row, or for a folded group of rows: "estimate" if any row is unverified, "draft" if any other row is a draft. */
-export const badgesOf = (lines: Pick<Line, "draft" | "estimate">[]): Badge[] => [
+export const badgesOf = (lines: Pick<RowText, "draft" | "estimate">[]): Badge[] => [
   ...(lines.some((l) => l.estimate) ? (["estimate"] as const) : []),
   ...(lines.some((l) => l.draft && !l.estimate) ? (["draft"] as const) : []),
 ];

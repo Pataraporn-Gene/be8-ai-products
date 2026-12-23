@@ -1,7 +1,7 @@
 // Every buying option of every product, as the calculator shows it: the cases behind lib/sell-snapshot.json.
 // The snapshot was written from the browser-side calculator (commit 3826b3a); prices on screen must stay identical to it.
 // Write it again only for an intended price change: node --import ./scripts/server-only-hook.mjs lib/sell-snapshot.write.ts
-import { DEFAULT_SETTINGS, PRICING, displayGrid, newItem, totals, vatOf, type Grid, type Item, type ShownItem } from "./pricing.ts";
+import { DEFAULT_SETTINGS, PRICING, displayGrid, newItem, totals, vatOf, type Item, type SellGrid, type SellItem } from "./pricing.ts";
 
 type CaseSettings = { rate: number; dayRate: number; discount: number; cud: boolean };
 export type SellCase = { key: string; items: Item[]; s: CaseSettings };
@@ -53,12 +53,12 @@ export function sellCases(): SellCase[] {
 }
 
 /** The sell side of one shown product, as a flat list of numbers. */
-const itemNumbers = (i: ShownItem) => [
+const itemNumbers = (i: SellItem) => [
   i.unitPrice, i.license, i.setup, i.ma, i.monthlyBeryl8, i.monthlyDirect, i.year1, i.total, i.perUser?.monthly ?? null, i.perUser?.avgMonthly ?? null,
   ...i.years.flatMap((y) => [y.beryl8, y.direct]), ...i.lines.map((l) => l.sell),
 ];
 /** The sell side of the whole estimate: totals, VAT on the totals, split by kind, hosting table, then each product. */
-export const gridNumbers = (g: Pick<Grid, "monthly" | "year1" | "tco" | "foot" | "month" | "hosting" | "years"> & { items: ShownItem[] }) => [
+export const gridNumbers = (g: SellGrid) => [
   [g.monthly, g.year1, g.tco, vatOf(g.year1), vatOf(g.tco), g.foot.beryl8, g.foot.direct, g.foot.total, g.month.cloud, g.month.ai, g.month.other, g.month.total,
     ...[g.hosting.total, ...g.hosting.rows].flatMap((h) => [h.cloud, h.ai, h.other, h.total]), ...g.years.flatMap((y) => [y.beryl8, y.direct, y.total])],
   ...g.items.map(itemNumbers),
