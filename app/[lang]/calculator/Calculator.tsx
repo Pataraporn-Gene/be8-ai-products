@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { Check, ChevronDown, TriangleAlert, Copy, Link2, Plus, Printer, RotateCcw, Trash2, X } from "lucide-react";
 import { LangSwitch } from "@/components/LangSwitch";
 import { productIcons } from "@/components/productIcons";
+import { estimateUrl, localView } from "@/lib/calc-view";
 import type { Locale, Localized } from "@/lib/i18n";
 import { products } from "@/lib/products";
 import {
@@ -81,7 +82,7 @@ function makeFmt(cur: Cur, rate: number, lang: Locale): Fmt {
   };
 }
 
-export function Calculator({ lang }: { lang: Locale }) {
+export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAllowed: boolean }) {
   const c = getCalcCopy(lang);
   const [ready, setReady] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
@@ -133,7 +134,7 @@ export function Calculator({ lang }: { lang: Locale }) {
       const add = url.searchParams.get("add");
       if (isPriced(add)) setItems([newItem(add, uid())]);
     }
-    setInternal(url.searchParams.get("internal") === "1");
+    setInternal(localView(internalAllowed, url.search));
     setToday(new Date().toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "long", year: "numeric" }));
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -141,7 +142,7 @@ export function Calculator({ lang }: { lang: Locale }) {
     const onHash = () => apply(window.location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [lang]);
+  }, [lang, internalAllowed]);
 
   const { got, fresh, failed, retry } = useQuote(lang, items, s, internal);
   /** Figures step back only while an answer is on its way; after a failure they stay readable, with a message. */
@@ -153,9 +154,7 @@ export function Calculator({ lang }: { lang: Locale }) {
   // Keep the URL in sync so reload, back and "copy link" all carry the estimate.
   useEffect(() => {
     if (!ready) return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete("add");
-    url.hash = items.length ? encode({ v: 1, items, s, cur, vat }, { internal: isStaff }) : "";
+    const url = estimateUrl(window.location.href, items.length ? { v: 1, items, s, cur, vat } : null, isStaff);
     window.history.replaceState(null, "", url);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors the URL for the language links
     setHere(`/calculator${url.search}${url.hash}`);

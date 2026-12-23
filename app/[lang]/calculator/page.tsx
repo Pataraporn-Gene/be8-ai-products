@@ -19,5 +19,6 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/calculator
 export default async function CalculatorPage({ params }: PageProps<"/[lang]/calculator">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
-  return <Calculator lang={lang} />;
+  // Read on the server only. This page is prerendered, so the value is fixed when the app is built.
+  return <Calculator lang={lang} internalAllowed={process.env.CALC_INTERNAL === "1"} />;
 }
