@@ -144,6 +144,8 @@ export function Calculator({ lang }: { lang: Locale }) {
   }, [lang]);
 
   const { got, fresh, failed, retry } = useQuote(lang, items, s, internal);
+  /** Figures step back only while an answer is on its way; after a failure they stay readable, with a message. */
+  const waiting = !fresh && !failed;
   const staff = got?.answer.staff;
   /** Until the first answer the link keeps the staff settings it came with; an answer without the staff view drops them. */
   const isStaff = !!staff || (internal && !got);
@@ -271,7 +273,7 @@ export function Calculator({ lang }: { lang: Locale }) {
           )}
         </div>
 
-        <div className="calc-grid" data-has-items={items.length > 0 || undefined} data-stale={!fresh || undefined}>
+        <div className="calc-grid" data-has-items={items.length > 0 || undefined} data-stale={waiting || undefined}>
           <div className="calc-left">
             <section className="calc-add" aria-labelledby="add-h">
               <div className="calc-sechead">
@@ -353,7 +355,7 @@ export function Calculator({ lang }: { lang: Locale }) {
             </section>
           </div>
 
-          <aside className="calc-summary" id="summary" aria-labelledby="sum-h" aria-busy={!fresh && !failed}>
+          <aside className="calc-summary" id="summary" aria-labelledby="sum-h" aria-busy={waiting}>
             <div className="calc-sum-in calc-sum-top">
               <div className="calc-sum-head">
                 <h2 id="sum-h">{c.summaryH}</h2>
@@ -644,7 +646,7 @@ export function Calculator({ lang }: { lang: Locale }) {
       </main>
 
       {items.length > 0 && (
-        <div className="calc-bar" data-stale={!fresh || undefined}>
+        <div className="calc-bar" data-stale={waiting || undefined}>
           <div>
             <span>{c.perMonth}{vat ? ` · ${c.exVat}` : ""}</span>
             <strong className="calc-fig">{f.whole(g?.monthly)}</strong>

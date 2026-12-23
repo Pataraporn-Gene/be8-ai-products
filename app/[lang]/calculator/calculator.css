@@ -462,6 +462,7 @@
   .calc-bar strong { font: var(--weight-medium) 20px/1.1 var(--font-display); color: var(--cyan-800); letter-spacing: -0.01em; }
   .calc-main { padding-bottom: 120px; }
   .calc-toasts { bottom: 92px; }
+  .calc-toast button { min-height: 44px; }
 }
 @media (max-width: 640px) {
   .calc-wrap { padding: 0 16px; }
