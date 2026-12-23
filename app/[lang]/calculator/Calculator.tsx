@@ -145,7 +145,8 @@ export function Calculator({ lang }: { lang: Locale }) {
 
   const { got, fresh, failed, retry } = useQuote(lang, items, s, internal);
   const staff = got?.answer.staff;
-  const isStaff = !!staff;
+  /** Until the first answer the link keeps the staff settings it came with; an answer without the staff view drops them. */
+  const isStaff = !!staff || (internal && !got);
 
   // Keep the URL in sync so reload, back and "copy link" all carry the estimate.
   useEffect(() => {
@@ -202,7 +203,7 @@ export function Calculator({ lang }: { lang: Locale }) {
     setItems((xs) => xs.filter((x) => x.uid !== id));
   };
   const undo = () => {
-    if (!removed) return;
+    if (!removed || !room()) return;
     setItems((xs) => [...xs.slice(0, removed.at), removed.item, ...xs.slice(removed.at)]);
     setRemoved(null);
   };

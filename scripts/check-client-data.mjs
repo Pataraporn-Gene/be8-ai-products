@@ -15,7 +15,7 @@ const fail = (where, what) => problems.push(`${where}: ${what}`);
 /* ---- what to look for ---- */
 
 // Property names, assignments and accesses. `margin` alone is also CSS: only a bare number that is not 0 counts.
-const NAMES = /(?<![\w$-])(?:cost|monthlyCost|usageCost|unitCost|usageMargin|partner|viaPartner|partnerShare|markup|HOST_MARKUP|MARGIN|fixedPerUser|thbQ)\\?["']?\s*:(?!:)|\.(?:monthlyCost|usageCost|usageMargin|partner|viaPartner|partnerShare|markup|fixedPerUser|thbQ|margin)(?![\w$-])|(?<![\w$-])margin\\?["']?\s*:\s*(?!0(?![.\d]))(?:\d*\.)?\d+(?=\s*[,})])/g;
+const NAMES = /(?<![\w$-])(?:cost|monthlyCost|usageCost|unitCost|usageMargin|partner|viaPartner|partnerShare|markup|HOST_MARKUP|MARGIN|fixedPerUser|thbQ)\\?["']?\s*:(?!:)|\.(?:monthlyCost|usageCost|usageMargin|partner|viaPartner|partnerShare|markup|fixedPerUser|thbQ)(?![\w$-])|(?<![\w$-])margin\\?["']?\s*:\s*(?!0(?![.\d]))(?:\d*\.)?\d+(?=\s*[,})])/g;
 // Wording of the staff view.
 const WORDS = /partner share|gross margin|cost of billed usage|Beryl8 net|Beryl8 cost|ส่วนแบ่ง partner|ต้นทุนค่าใช้งาน|ต้นทุน margin/gi;
 

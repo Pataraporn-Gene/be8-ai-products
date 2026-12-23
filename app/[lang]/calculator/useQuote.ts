@@ -21,9 +21,10 @@ export function useQuote(lang: Locale, items: Item[], s: Settings, internal: boo
   const uids = items.map((i) => i.uid).join();
   const key = `${uids} ${body}`;
   const first = !got;
+  const answered = got?.key === key;
 
   useEffect(() => {
-    if (!body) return;
+    if (!body || answered) return;
     const ctl = new AbortController();
     let timer = setTimeout(async () => {
       timer = setTimeout(() => {
@@ -47,9 +48,9 @@ export function useQuote(lang: Locale, items: Item[], s: Settings, internal: boo
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [key, body, uids, lang, first, tries]);
+  }, [key, body, uids, lang, first, answered, tries]);
 
-  const fresh = body === null || got?.key === key;
+  const fresh = body === null || answered;
   return {
     got: body === null ? null : got,
     /** The figures on screen belong to the estimate on screen. */
