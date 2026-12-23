@@ -73,10 +73,14 @@ else {
       const text = await ask(c, extra);
       scan("", text, `answer ${c.key} ${JSON.stringify(extra)}`, false);
       // A row that Beryl8 bills above what it pays: the amount it pays must not be in the answer, in either currency or per unit.
+      // Except when the same estimate also has a row the customer pays at that amount (Meet8 on their own Google Cloud): that is a price.
       const s = { ...DEFAULT_SETTINGS, ...c.s };
-      for (const i of c.items) for (const l of costItem(i, s, c.items.map((x) => x.pid)).lines) {
+      const rows = c.items.flatMap((i) => costItem(i, s, c.items.map((x) => x.pid)).lines);
+      const both = (usd) => [usd, usd * s.rate].map(Math.round);
+      const prices = new Set(rows.flatMap((l) => both(l.sell)));
+      for (const l of rows) {
         if (Math.abs(l.cost - l.sell) < 0.005) continue;
-        for (const v of [l.cost, l.cost * s.rate].map(Math.round)) if (v >= 1000 && new RegExp(`(?<![\\d.])${v}(?![\\d.])`).test(text)) fail(`answer ${c.key}`, `amount ${v} of row ${l.id}`);
+        for (const v of both(l.cost)) if (v >= 1000 && !prices.has(v) && new RegExp(`(?<![\\d.])${v}(?![\\d.])`).test(text)) fail(`answer ${c.key}`, `amount ${v} of row ${l.id}`);
       }
     }
   // The same scan must find the staff figures when the server does send them, or it proves nothing.
