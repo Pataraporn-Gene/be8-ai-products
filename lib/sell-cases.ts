@@ -1,6 +1,6 @@
 // Every buying option of every product, as the calculator shows it: the cases behind lib/sell-snapshot.json.
 // The snapshot was written from the browser-side calculator (commit 3826b3a); prices on screen must stay identical to it.
-// Write it again only for an intended price change: node --conditions=react-server lib/sell-snapshot.write.ts
+// Write it again only for an intended price change: node --import ./scripts/server-only-hook.mjs lib/sell-snapshot.write.ts
 import { DEFAULT_SETTINGS, PRICING, displayGrid, newItem, totals, vatOf, type Grid, type Item, type ShownItem } from "./pricing.ts";
 
 type CaseSettings = { rate: number; dayRate: number; discount: number; cud: boolean };

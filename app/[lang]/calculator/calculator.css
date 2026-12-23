@@ -21,9 +21,9 @@
 .calc-wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 24px; }
 
 /* Figures from before the last change stay readable but step back. The delay keeps a fast answer from flickering. */
-.calc-fig { transition: opacity 120ms ease-out; }
-[data-stale] .calc-fig { opacity: 0.5; transition-delay: 250ms; }
-@media (prefers-reduced-motion: reduce) { .calc-fig { transition-duration: 0ms; } }
+.calc-fig, .calc-sum-rest .calc-table, .calc-int { transition: opacity 120ms ease-out; }
+[data-stale] :is(.calc-fig, .calc-sum-rest .calc-table, .calc-int) { opacity: 0.5; transition-delay: 250ms; }
+@media (prefers-reduced-motion: reduce) { .calc-fig, .calc-sum-rest .calc-table, .calc-int { transition-duration: 0ms; } }
 
 /* ---------- top bar ---------- */
 .calc-top {

@@ -1,10 +1,10 @@
 import "server-only";
 import type { Localized } from "./i18n";
 import {
-  DEFAULT_RATE, L, LINE_OA, MEET8_HOST, MEET8_HOURS, MIN_USERS, PRODUCTS, SQL_SHARED_CORE_GIB,
+  DEFAULT_RATE, L, LINE_OA, MEET8_HOST, MEET8_HOURS, PRODUCTS, SQL_SHARED_CORE_GIB,
   billedUsers, choiceIndex, clamp, isMeet8Sub, isPriced, licenseOf, meet8Host, n, optionIndex, roundMoney, roundPrice, setupDaysOf, toDisplay, values,
   DEFAULT_SETTINGS as CUSTOMER_SETTINGS, decode as decodeLink,
-  type Display, type HostingSplit, type Item, type Kind, type Payer, type Product, type RowText, type SellGrid, type SellItem, type Size,
+  type Display, type Item, type Kind, type Payer, type Product, type RowText, type SellGrid, type SellItem, type Size,
   type Saved as Link, type Settings as LinkSettings,
 } from "./estimate.ts";
 
