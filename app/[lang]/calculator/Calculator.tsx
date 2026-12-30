@@ -35,7 +35,7 @@ import {
   type SellItem,
   type Settings,
 } from "@/lib/estimate";
-import { getCalcCopy, type CalcCopy } from "./copy";
+import { getCalcCopy, longDate, type CalcCopy } from "./copy";
 import { useQuote } from "./useQuote";
 
 const STROKE = 1.75;
@@ -137,7 +137,7 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
       if (isPriced(add)) setItems([newItem(add, uid())]);
     }
     setInternal(localView(internalAllowed, url.search));
-    setToday(new Date().toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "long", year: "numeric" }));
+    setToday(longDate(lang, new Date()));
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
     // A shared link pasted into this same tab only changes the #hash, which does not reload the page.
@@ -784,7 +784,7 @@ function ItemCard(props: {
         {sh && said && (
           <p className="calc-say calc-fig">
             {said.seats > 0 && <>{c.sayUsers(f.num(said.seats))} </>}
-            {c.sayPay} <strong>{f.whole(sh.monthlyBeryl8 + sh.monthlyDirect)}</strong> {c.sayMonth}
+            {c.sayPay(said.seats)} <strong>{f.whole(sh.monthlyBeryl8 + sh.monthlyDirect)}</strong> {c.sayMonth}
             {sh.perUser && <> ({c.sayPerUser(f.whole(sh.perUser.monthly))})</>}
             {sh.license + sh.setup > 0 && (
               <>
@@ -993,7 +993,7 @@ function ItemCard(props: {
             ))}
           </ul>
         )}
-        {pr.asOf && <p className="calc-asof">{pr.asOf}</p>}
+        {pr.asOf && <p className="calc-asof">{c.checkedOn(longDate(lang, new Date(pr.asOf), "UTC"))}</p>}
       </div>
     </article>
   );
