@@ -62,6 +62,13 @@ test("Voice8 half baht rounds up at any rate: 1 min = ฿2.50 → ฿3, 3 min = 
       assert.equal((await ask([item("voice8", { calls: 1, callMin, days: 1 })], { rate })).THB.items[0].lines.find((l) => l.id === "min")?.sell, baht, `${callMin} min at ${rate}`);
 });
 
+test("Voice8 minutes with many decimals are the same whole baht at any rate; the defaults stay ฿225,000", async () => {
+  const min = async (inputs: Record<string, number>, rate: number) => (await ask([item("voice8", inputs)], { rate })).THB.items[0].lines.find((l) => l.id === "min")?.sell;
+  // 438,258 × 3.0001 × 31 × ฿2.5 = ฿101,898,381.4995
+  for (const rate of [33.5, 36, 36.17]) assert.equal(await min({ calls: 438258, callMin: 3.0001, days: 31 }, rate), 101898381, `rate ${rate}`);
+  for (const rate of [33.5, 36]) assert.equal(await min({}, rate), 225000, `rate ${rate}`);
+});
+
 /* Copied from the calculator at 7433bec: Voice8 at its defaults, with the per-minute input it had then (aiMin 0.0218). */
 const OLD_VOICE8 = "eyJ2IjoxLCJpIjpbWyJ2b2ljZTgiLDAseyJyZWdpb24iOjAsImRpcmVjdGlvbiI6MCwiY29uY3VycmVudCI6MTAsImNhbGxzIjoxMDAwLCJjYWxsTWluIjozLCJob3VycyI6OCwiZGF5cyI6MzAsImFpTWluIjowLjAyMTgsImZsb3dzIjoyLCJmbG93RGF5cyI6NX0sMSwibCJdXSwicyI6eyJyYXRlIjozMy41LCJkYXlSYXRlIjoxNTAwMCwiZGlzY291bnQiOjAsImN1ZCI6ZmFsc2V9LCJjIjoiVEhCIiwidCI6MH0";
 
