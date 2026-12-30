@@ -1,4 +1,4 @@
-// Every sell price stays what the calculator showed before prices moved to the server (lib/sell-snapshot.json, written from 3826b3a).
+// Every sell price stays what lib/sell-snapshot.json holds (see sell-cases.ts for when it was written).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

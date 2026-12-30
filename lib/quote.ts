@@ -43,8 +43,8 @@ function staffView(t: Totals, s: Settings): Staff {
   const view = (cur: Cur) => {
     const g = gridFor(t, s, cur);
     const whole = (n: number) => (cur === "THB" ? "฿" : "$") + n.toLocaleString("en-US", { maximumFractionDigits: 0 });
-    const note = (rows: { sell: number; cost: number }[]): Localized => {
-      const [sell, cost] = [rows.reduce((a, r) => a + r.sell, 0), rows.reduce((a, r) => a + r.cost, 0)];
+    const note = (rows: { sell: number | null; cost: number }[]): Localized => {
+      const [sell, cost] = [rows.reduce((a, r) => a + (r.sell ?? 0), 0), rows.reduce((a, r) => a + r.cost, 0)];
       const margin = sell > 0 ? Math.round(((sell - cost) / sell) * 100) : 0;
       return L(`Cost ${whole(cost)} · Margin ${margin}%`, `ต้นทุน ${whole(cost)} · Margin ${margin}%`);
     };

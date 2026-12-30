@@ -59,6 +59,8 @@ type Fmt = {
   input: (n: number) => string;
 };
 
+const hasOwnBill = (i: SellItem) => i.lines.some((l) => l.sell === null);
+
 /** Rows are always shown before VAT; VAT is added once, on the totals. */
 function makeFmt(cur: Cur, rate: number, lang: Locale): Fmt {
   const d = { cur, rate, vat: false };
@@ -182,6 +184,10 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
   /** Per-user price makes sense for one product only; the one-time sum adds every license and setup. */
   const single = g?.items.length === 1 ? g.items[0] : undefined;
   const oneTime = g?.items.reduce((a, i) => a + i.license + i.setup, 0) ?? 0;
+  /** A row the customer's own provider bills: it has no amount here, so the totals say it comes on top. */
+  const ownBill = g?.items.some(hasOwnBill) ?? false;
+  /** Cloud and AI sold as one row: shown under its own name in the monthly split, as it is neither. */
+  const managed = g?.items.reduce((a, i) => a + i.lines.reduce((b, l) => b + (l.kind === "managed" ? (l.sell ?? 0) : 0), 0), 0) ?? 0;
   const counts = items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.pid]: (a[i.pid] ?? 0) + 1 }), {});
 
   /** True when one more product fits; says so when it does not. */
@@ -301,9 +307,9 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
                               <>
                                 {f.price(pr.license)} <small>{c.perUser}</small>
                               </>
-                            ) : pr.perMinute !== undefined ? (
+                            ) : pr.perMinuteThb !== undefined ? (
                               <>
-                                {f.unit(pr.perMinute)} <small>{c.perMinute}</small>
+                                {f.unit(pr.perMinuteThb / s.rate)} <small>{c.perMinute}</small>
                               </>
                             ) : null}
                             {pr.licenseDraft && <span className="calc-tag" title={c.draftHint}>{c.draft}</span>}
@@ -386,16 +392,19 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
                   {oneTime > 0 && <span>{c.sayOnce} <strong>{f.whole(oneTime)}</strong></span>}
                 </p>
               )}
+              {ownBill && <p className="calc-ownbill">{c.ownBillNote}</p>}
               {g && g.monthly > 0 && (
                 <dl className="calc-month calc-fig">
                   {[
-                    [c.monthInfra, g.month.cloud],
-                    [c.monthAi, g.month.ai],
-                    ...(g.month.other > 0 ? [[c.monthOther, g.month.other]] : []),
-                  ].map(([label, n]) => (
-                    <div key={label as string}>
+                    // A ฿0 beside the combined row would read as free cloud or AI.
+                    ...(managed > 0 && g.month.cloud === 0 ? [] : [[c.monthInfra, f.whole(g.month.cloud)]]),
+                    ...(managed > 0 && g.month.ai === 0 && !ownBill ? [] : [[c.monthAi, ownBill && g.month.ai === 0 ? c.ownBillShort : f.whole(g.month.ai)]]),
+                    ...(managed > 0 ? [[c.monthManaged, f.whole(managed)]] : []),
+                    ...(g.month.other - managed > 0 ? [[c.monthOther, f.whole(g.month.other - managed)]] : []),
+                  ].map(([label, value]) => (
+                    <div key={label}>
                       <dt>{label}</dt>
-                      <dd>{f.whole(n as number)}</dd>
+                      <dd>{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -473,7 +482,7 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
                   </table>
 
                   <h3 className="calc-sub" id="hosting-h">{c.hostingH}</h3>
-                  <p className="calc-hint calc-hint-tight">{c.hostingP}</p>
+                  <p className="calc-hint calc-hint-tight">{c.hostingP}{ownBill && ` ${c.ownBillNote}`}</p>
                   <table className="calc-table calc-host" aria-labelledby="hosting-h">
                     <thead>
                       <tr>
@@ -506,8 +515,14 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
                                   {label}
                                   {src?.detail && <small>{src.detail[lang]}</small>}
                                 </th>
-                                <td>{n0(l.sell)}</td>
-                                <td>{n0(l.sell * 12)}</td>
+                                {l.sell === null ? (
+                                  <td colSpan={2} className="calc-ownbill-cell">{c.ownBill}</td>
+                                ) : (
+                                  <>
+                                    <td>{n0(l.sell)}</td>
+                                    <td>{n0(l.sell * 12)}</td>
+                                  </>
+                                )}
                               </tr>
                             );
                           })}
@@ -524,8 +539,14 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
                       ).map(([label, v]) => (
                         <tr key={label} className="calc-vatrow">
                           <th scope="row">{c.sumOf(label)}</th>
-                          <td>{n0(v)}</td>
-                          <td>{n0(v * 12)}</td>
+                          {ownBill && label === c.aiName && v === 0 ? (
+                            <td colSpan={2} className="calc-ownbill-cell">{c.ownBillShort}</td>
+                          ) : (
+                            <>
+                              <td>{n0(v)}</td>
+                              <td>{n0(v * 12)}</td>
+                            </>
+                          )}
                         </tr>
                       ))}
                       <tr className="calc-host-total">
@@ -647,7 +668,7 @@ export function Calculator({ lang, internalAllowed }: { lang: Locale; internalAl
       {items.length > 0 && (
         <div className="calc-bar" data-stale={waiting || undefined}>
           <div>
-            <span>{c.perMonth}{vat ? ` · ${c.exVat}` : ""}</span>
+            <span>{c.perMonth}{vat ? ` · ${c.exVat}` : ""}{ownBill ? ` · ${c.ownBillTag}` : ""}</span>
             <strong className="calc-fig">{f.whole(g?.monthly)}</strong>
           </div>
           <div>
@@ -739,6 +760,7 @@ function ItemCard(props: {
             <span className="calc-item-month calc-fig">
               {c.perMonth} <strong>{f.whole(sh && sh.monthlyBeryl8 + sh.monthlyDirect)}</strong>
               {!open && sh?.perUser && <small>{f.whole(sh.perUser.monthly)} {c.perUserShort}</small>}
+              {!open && sh && hasOwnBill(sh) && <small>{c.ownBillTag}</small>}
             </span>
             {/* Open cards say the rest in their price sentence; a closed card keeps its totals in view. */}
             {!open && <span className="calc-fig">{c.firstYear} <strong>{f.whole(sh?.year1)}</strong></span>}
@@ -770,6 +792,7 @@ function ItemCard(props: {
               </>
             )}
             {sh.ma > 0 && <> {c.sayMa(f.whole(sh.ma))}</>}
+            {hasOwnBill(sh) && <> {c.ownBillNote}</>}
           </p>
         )}
         {visible.map(({ id, label, choices, compare, dropdown }) => choices && !compare && !dropdown && (
@@ -985,7 +1008,8 @@ function BreakGroup({ title, children }: { title: string; children: ReactNode })
   );
 }
 
-function Row({ label, detail, value, extra }: { label: ReactNode; detail?: string; value: string; extra?: ReactNode }) {
+/** `words`: the value is a sentence, not an amount, so it may wrap. */
+function Row({ label, detail, value, extra, words }: { label: ReactNode; detail?: string; value: string; extra?: ReactNode; words?: boolean }) {
   return (
     <div className="calc-row">
       <dt>
@@ -993,13 +1017,13 @@ function Row({ label, detail, value, extra }: { label: ReactNode; detail?: strin
         {detail && <small>{detail}</small>}
         {extra}
       </dt>
-      <dd>{value}</dd>
+      <dd data-words={words || undefined}>{value}</dd>
     </div>
   );
 }
 
 /** Rows of one payer. Three or more Google Cloud services fold into one subtotal row that opens on request. */
-function Lines({ lines, shownLine, f, c, lang, notes }: { lines: RowText[]; shownLine: (id: string) => { sell: number } | undefined; f: Fmt; c: CalcCopy; lang: Locale; notes?: Record<string, Localized> }) {
+function Lines({ lines, shownLine, f, c, lang, notes }: { lines: RowText[]; shownLine: (id: string) => SellItem["lines"][number] | undefined; f: Fmt; c: CalcCopy; lang: Locale; notes?: Record<string, Localized> }) {
   const cloud = lines.filter((l) => l.kind === "cloud");
   const fold = cloud.length >= 3;
   const rest = fold ? lines.filter((l) => l.kind !== "cloud") : lines;
@@ -1033,7 +1057,7 @@ function Lines({ lines, shownLine, f, c, lang, notes }: { lines: RowText[]; show
   );
 }
 
-function LineRow({ l, sell, f, c, lang, note }: { l: RowText; sell?: number; f: Fmt; c: CalcCopy; lang: Locale; note?: Localized }) {
+function LineRow({ l, sell, f, c, lang, note }: { l: RowText; sell?: number | null; f: Fmt; c: CalcCopy; lang: Locale; note?: Localized }) {
   return (
     <Row
       label={
@@ -1043,7 +1067,8 @@ function LineRow({ l, sell, f, c, lang, note }: { l: RowText; sell?: number; f: 
         </>
       }
       detail={l.detail?.[lang]}
-      value={f.whole(sell)}
+      value={sell === null ? c.ownBill : f.whole(sell)}
+      words={sell === null}
       extra={note && <small className="calc-note">{note[lang]}</small>}
     />
   );

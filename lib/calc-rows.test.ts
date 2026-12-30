@@ -7,6 +7,7 @@ import * as client from "./estimate.ts";
 import { DEFAULT_SETTINGS, newItem, type Item } from "./pricing.ts";
 import { answerQuote, linkFor } from "./quote.ts";
 
+type Terms = { rate?: number; cud?: boolean };
 const item = (pid: string, inputs: Record<string, number> = {}, patch: Partial<Item> = {}): Item => {
   const it = newItem(pid, "a");
   return { ...it, ...patch, inputs: { ...it.inputs, ...inputs } };
@@ -17,9 +18,9 @@ const askText = async (e: string, extra: object = {}) => {
   assert.equal(res.status, 200);
   return res.text();
 };
-const ask = async (items: Item[], s: Partial<client.Settings> = {}): Promise<client.Quote> => JSON.parse(await askText(linkFor(items, { ...DEFAULT_SETTINGS, ...s })));
+const ask = async (items: Item[], s: Terms = {}): Promise<client.Quote> => JSON.parse(await askText(linkFor(items, { ...DEFAULT_SETTINGS, ...s })));
 /** Every way to ask: a customer, a customer asking for the staff view, and the staff view on a server that has it. */
-async function everyAnswer(items: Item[], s: Partial<client.Settings> = {}) {
+async function everyAnswer(items: Item[], s: Terms = {}) {
   const e = linkFor(items, { ...DEFAULT_SETTINGS, ...s });
   const before = process.env.CALC_INTERNAL;
   try {
