@@ -461,10 +461,9 @@
     box-shadow: 0 -8px 24px rgba(10, 31, 46, 0.06);
   }
   .calc-bar div { display: flex; flex-direction: column; gap: 2px; }
-  .calc-bar strong { white-space: nowrap; }
   .calc-bar .calc-btn { flex: none; white-space: nowrap; }
   .calc-bar span { font-size: 12px; color: var(--fg3); }
-  .calc-bar strong { font: var(--weight-medium) 20px/1.1 var(--font-display); color: var(--cyan-800); letter-spacing: -0.01em; }
+  .calc-bar strong { font: var(--weight-medium) 20px/1.1 var(--font-display); color: var(--cyan-800); letter-spacing: -0.01em; white-space: nowrap; }
   .calc-main { padding-bottom: 120px; }
   .calc-toasts { bottom: 92px; }
   .calc-toast button { min-height: 44px; }
