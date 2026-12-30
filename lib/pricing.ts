@@ -535,7 +535,7 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
       // AI Pack only (decision 2026-11-21, final five item 2): the row keeps its label and "Estimate" badge and says the credits are
       // the expected number; the shared notes and the pay-your-provider row do not mention credits.
       const ai: Line = choiceIndex(v.pack) === 1
-        ? { id: "ai", label: L("AI Pack (≈฿4 per credit at ฿33.5/US$)", "AI Pack (≈฿4 ต่อ credit ที่ ฿33.5/US$)"), payer: "beryl8", kind: "usage", draft: true, estimate: true,
+        ? { id: "ai", label: L("AI Pack (≈฿4 per credit at ฿33.5/US$)", "AI Pack (≈฿4 ต่อ credit ที่ ฿33.5/US$)"), payer: "beryl8", kind: "ai", draft: true, estimate: true,
             sell: questions * perQuestion("credits") * ASK8.creditSell, cost: model + questions * ASK8.infra,
             detail: L(`${n(users)} users × ${n(v.asks)} questions × ${n(perQuestion("credits"))} credits · answers/data/actions ${mix} · Estimated from the expected number of credits`,
               `${n(users)} คน × ${n(v.asks)} คำถาม × ${n(perQuestion("credits"))} credit · ถามตอบ/ดึงข้อมูล/สั่งงาน ${mix} · ประมาณจากจำนวนเครดิตที่คาดว่าจะใช้`) }

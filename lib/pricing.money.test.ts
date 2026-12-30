@@ -241,7 +241,7 @@ test("A1 AI Pack default: 20 x 40 x 1.6 = 1,280 credits = ฿5,120 billed by Ber
   const c = costItem(ask8(), s);
   const ai = aiLine(ask8());
   assert.equal(ai.payer, "beryl8");
-  assert.equal(ai.kind, "usage");
+  assert.equal(ai.kind, "ai");
   assert.equal(ai.draft, true);
   near(c.monthlyBeryl8 * 33.5, 5120, "billed in THB");
   near(c.monthlyCost, 54.52, "800 x (0.0389 x .6 + 0.0792 x .3 + 0.1805 x .1 + 0.003)");
