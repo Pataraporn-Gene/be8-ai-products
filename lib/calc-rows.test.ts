@@ -171,3 +171,25 @@ test("Ask8 paying the provider directly: the expected bill is in no answer, alon
   const both = await ask([item("ask8", { pack: 0 }), item("insight8")]);
   assert.equal(both.THB.month.ai, 16080, "Insight8's AI only");
 });
+
+/* ---- The month split into cloud, AI and other ---- */
+
+test("Ask8 AI Pack is in the AI group of the month: 5,193 cloud + 5,120 AI, nothing in other", async () => {
+  const a = await ask([item("ask8", { pack: 1 }, { users: 20 })]);
+  assert.deepEqual(a.THB.month, { cloud: 5193, ai: 5120, other: 0, total: 10313 });
+  assert.deepEqual(a.USD.month, { cloud: 155, ai: 153, other: 0, total: 308 });
+  // Beryl8 bills the pack, so the table of what the customer pays providers has no AI in it.
+  assert.deepEqual(a.THB.hosting.total, { cloud: 5193, ai: 0, other: 0, total: 5193 });
+});
+
+test("Ask8 AI Pack beside Voice8: both are AI, 5,120 + 225,000 = 230,120", async () => {
+  const { month } = (await ask([item("ask8", { pack: 1 }), item("voice8")])).THB;
+  assert.deepEqual([month.ai, month.other], [230120, 0]);
+});
+
+test("Month groups that stay: Ask8 paying the provider directly has no AI, Pulse8 keeps its messages in other", async () => {
+  const own = (await ask([item("ask8", { pack: 0 }, { users: 20 })])).THB;
+  assert.deepEqual(own.month, { cloud: 5193, ai: 0, other: 0, total: 5193 });
+  assert.equal(own.items[0].lines.find((l) => l.id === "ai")?.sell, null);
+  assert.deepEqual((await ask([item("pulse8")])).THB.month, { cloud: 11243, ai: 0, other: 5315, total: 16558 });
+});
