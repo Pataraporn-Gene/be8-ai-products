@@ -483,6 +483,7 @@
   .calc-item-toggle { flex-basis: calc(100% - 96px); padding-left: 12px; flex-wrap: wrap; }
   .calc-item-tot { order: 4; flex-basis: 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 16px; padding-left: 48px; }
   .calc-item-tot .calc-item-month { flex-basis: 100%; }
+  .calc-item-month .calc-own-bill { display: block; margin: 2px 0 0; white-space: normal; }
   .calc-table.calc-years { font-size: 12px; }
   .calc-table.calc-years th, .calc-table.calc-years td { padding-left: 6px; }
   .calc-table.calc-years thead th { white-space: normal; vertical-align: bottom; }

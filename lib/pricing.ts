@@ -351,7 +351,8 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
       const egressGiB = (minutes * V.mbPerMin * 1e6) / 2 ** 30; // MB → GiB, the unit Google bills egress in
       return [
         { id: "min", label: L("AI conversation minutes", "นาทีสนทนา AI"), payer: "beryl8", kind: "ai",
-          sell: (minutes * VOICE8_MIN_THB) / rate, cost: minutes * VOICE8_AI_MIN, // baht ÷ the user's rate, as the LINE OA row
+          // Whole baht first, then ÷ the user's rate: rounded only after the US$ round trip, ฿101,898,381.4995 gave another baht at some rates.
+          sell: roundMoney(minutes * VOICE8_MIN_THB) / rate, cost: minutes * VOICE8_AI_MIN,
           detail: L(`${n(v.calls)} calls × ${n(v.callMin)} min × ${n(v.days)} days = ${n(minutes)} min × ฿${VOICE8_MIN_THB}`, `${n(v.calls)} สาย × ${n(v.callMin)} นาที × ${n(v.days)} วัน = ${n(minutes)} นาที × ฿${VOICE8_MIN_THB}`) },
         // Fixed stack: prod in docs/cost.md (~$640) with both Asterisk VMs on e2-standard-2; Cloud Run and LB cost the same in both regions.
         // CUD (gcloud run services describe, 2026-11-21): the 207.9 row mixes instance-based services (call-runtime, business,

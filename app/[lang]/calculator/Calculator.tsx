@@ -760,7 +760,7 @@ function ItemCard(props: {
             <span className="calc-item-month calc-fig">
               {c.perMonth} <strong>{f.whole(sh && sh.monthlyBeryl8 + sh.monthlyDirect)}</strong>
               {!open && sh?.perUser && <small>{f.whole(sh.perUser.monthly)} {c.perUserShort}</small>}
-              {!open && sh && hasOwnBill(sh) && <small>{c.ownBillTag}</small>}
+              {!open && sh && hasOwnBill(sh) && <small className="calc-own-bill">{c.ownBillTag}</small>}
             </span>
             {/* Open cards say the rest in their price sentence; a closed card keeps its totals in view. */}
             {!open && <span className="calc-fig">{c.firstYear} <strong>{f.whole(sh?.year1)}</strong></span>}
