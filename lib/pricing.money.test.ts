@@ -65,9 +65,9 @@ test("C7 partner 30% of license + 4 years MA = $5,414.40", () => {
   near(totals([insight()], { ...s, viaPartner: false, partner: 30 }).internal.partnerShare, 0, "no partner");
 });
 
-test("C8 float: 3 Voice minutes = ฿7.50, many small lines still add up", () => {
+test("C8 float: 3 Voice minutes = ฿7.50, billed as ฿8: the row is whole baht before it is divided by the rate", () => {
   const c = costItem({ ...newItem("voice8", "v"), inputs: { calls: 1, callMin: 3, days: 1 }, setup: false }, s);
-  near(c.monthlyBeryl8 * 33.5, 7.5, "3 minutes");
+  near(c.monthlyBeryl8 * 33.5, 8, "3 minutes");
 });
 
 /* ---- display rounding (added after the UI oracle found totals that did not add up) ---- */
