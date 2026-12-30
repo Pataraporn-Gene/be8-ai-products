@@ -15,14 +15,14 @@ test("Insight8: US$480 per user, 20-user minimum, MA 22% from year 2", () => {
   close(c.years[1].beryl8, 2112);
 });
 
-test("Voice8: no license, AI billed by Beryl8 at the AI cost per minute (default US$0.0218)", () => {
+test("Voice8: no license, AI minutes billed by Beryl8 at ฿2.5 each", () => {
   const item: Item = { ...newItem("voice8", "v"), inputs: { calls: 1000, callMin: 1, days: 1 }, setup: false };
   const c = costItem(item, s);
   close(c.license, 0);
-  close(c.monthlyBeryl8, 21.8);
-  close(c.years[0].beryl8, 21.8 * 12);
-  close(c.years[4].beryl8, 21.8 * 12); // no MA without a license
-  close(costItem({ ...item, inputs: { ...item.inputs, aiMin: 0.05 } }, s).monthlyBeryl8, 50); // follows the input
+  close(c.monthlyBeryl8 * 33.5, 2500);
+  close(c.years[0].beryl8 * 33.5, 2500 * 12);
+  close(c.years[4].beryl8 * 33.5, 2500 * 12); // no MA without a license
+  close(costItem({ ...item, inputs: { ...item.inputs, aiMin: 0.05 } }, s).monthlyBeryl8 * 33.5, 2500); // the former input is ignored
 });
 
 test("Meet8 transcription at measured cost US$0.53/h, paid to providers on your own cloud", () => {

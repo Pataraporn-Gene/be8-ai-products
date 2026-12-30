@@ -16,7 +16,8 @@ export const DEFAULT_DAY_RATE_THB = 15000;
 export const MAX_ITEMS = 50;
 
 export type Payer = "beryl8" | "direct";
-export type Kind = "usage" | "ai" | "cloud" | "telco";
+/** `managed`: cloud and AI sold together as one row, so it counts as neither. */
+export type Kind = "usage" | "ai" | "cloud" | "telco" | "managed";
 
 export type Input = {
   id: string;
@@ -54,8 +55,8 @@ export type Product = {
   /** Per-item license when it depends on the inputs (Meet8 subscription has none); see `licenseOf`. */
   licenseFor?: (v: Record<string, number>) => number | null;
   licenseDraft: boolean;
-  /** US$ per minute shown in the product picker for products priced by the minute (no license). */
-  perMinute?: number;
+  /** Baht per minute shown in the product picker for products priced by the minute (no license). */
+  perMinuteThb?: number;
   /** Cheapest monthly price per user (US$) when the product can also be bought monthly. */
   fromMonthly?: number;
   /** True when this way of buying has no setup fee (Meet8 subscription runs on Beryl8's cloud). */
@@ -101,8 +102,8 @@ const MEET8_LICENSE = 360;
 export const MEET8_HOST = { options: 3, viaBeryl8: 1, subscription: 2 };
 export const meet8Host = (v: Record<string, number>) => choiceIndex(v.host, MEET8_HOST.options);
 export const isMeet8Sub = (v: Record<string, number>) => meet8Host(v) === MEET8_HOST.subscription;
-/** Voice8 AI, US$ per conversation minute billed by Beryl8: the default of its input. */
-export const VOICE8_AI_MIN = 0.0218;
+/** Voice8 AI, baht per conversation minute billed by Beryl8 at any exchange rate: the price on the Voice8 page (option 3). */
+export const VOICE8_MIN_THB = 2.5;
 /** Cloud SQL storage limits for a shared-core machine, GiB (sources at the Data8 input). */
 export const SQL_SHARED_CORE_GIB = { min: 10, max: 3054 };
 
@@ -199,7 +200,7 @@ export const PRODUCTS: Record<string, Product> = {
     id: "voice8",
     license: null,
     licenseDraft: false,
-    perMinute: VOICE8_AI_MIN,
+    perMinuteThb: VOICE8_MIN_THB,
     unitLabel: L("Studio users", "ผู้ใช้ Studio"),
     setupDays: 10,
     // Implementation = call flows × man-days per flow (Voice8 cost calculator).
@@ -223,7 +224,6 @@ export const PRODUCTS: Record<string, Product> = {
       { id: "hours", label: L("Calling hours per day", "ชั่วโมงทำงานต่อวัน"), unit: L("hours", "ชม."), def: 8, max: 23.75, step: 0.5,
         help: L("Hours with the full concurrent capacity open.", "ช่วงที่เปิดรับ concurrent เต็มจำนวน") },
       { id: "days", label: L("Days per month", "วันต่อเดือน"), unit: L("days", "วัน"), def: 30, max: 31, step: 1 },
-      { id: "aiMin", label: L("AI cost per minute", "ค่า AI ต่อนาที"), unit: L("US$/min", "USD/นาที"), def: VOICE8_AI_MIN, max: 1, step: 0.0001 },
       { id: "flows", label: L("Call flows to build", "จำนวน Call flow"), unit: L("flows", "flow"), def: 2, max: 1000, step: 1 },
       { id: "flowDays", label: L("Man-days per call flow", "Man-day ต่อ Call flow"), unit: L("man-days", "man-day"), def: 5, max: 100, step: 0.5 },
     ],
@@ -421,7 +421,8 @@ export type SellItem = {
   license: number; // seats × unitPrice, less discount
   setup: number;
   ma: number; // 22% of the license row
-  lines: { id: string; sell: number; payer: Payer; kind: Kind }[]; // per month
+  /** Per month. `sell: null`: the customer's own provider bills this row, and no total here includes it. */
+  lines: { id: string; sell: number | null; payer: Payer; kind: Kind }[];
   monthlyBeryl8: number;
   monthlyDirect: number;
   years: Pair[];

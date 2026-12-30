@@ -27,13 +27,13 @@ test("C2 20-user minimum: 0, 5, 19, 20 users pay for 20; 21 pays for 21", () => 
   near(costItem(insight({ users: 21 }), s).license, 10080, "21 users");
 });
 
-test("C3 Voice8 1,000 min × $0.0218 AI: $21.8/month billed by Beryl8, no license and no MA", () => {
+test("C3 Voice8 1,000 min × ฿2.5 = ฿2,500/month billed by Beryl8, no license and no MA", () => {
   const c = costItem({ ...newItem("voice8", "v"), inputs: { calls: 1000, callMin: 1, days: 1 }, setup: false }, s);
   near(c.license, 0, "license");
   near(c.ma, 0, "MA");
-  near(c.monthlyBeryl8, 21.8, "billed per month");
-  near(c.years[0].beryl8, 261.6, "year 1");
-  near(c.years[4].beryl8, 261.6, "year 5");
+  near(c.monthlyBeryl8 * 33.5, 2500, "billed per month");
+  near(c.years[0].beryl8 * 33.5, 30000, "year 1");
+  near(c.years[4].beryl8 * 33.5, 30000, "year 5");
 });
 
 test("C4 Meet8 100 h on your own cloud: transcription at measured cost US$0.53/h = $53, paid to providers, nothing billed by Beryl8", () => {
@@ -65,9 +65,9 @@ test("C7 partner 30% of license + 4 years MA = $5,414.40", () => {
   near(totals([insight()], { ...s, viaPartner: false, partner: 30 }).internal.partnerShare, 0, "no partner");
 });
 
-test("C8 float: 3 Voice minutes = $0.0654, many small lines still add up", () => {
+test("C8 float: 3 Voice minutes = ฿7.50, billed as ฿8: the row is whole baht before it is divided by the rate", () => {
   const c = costItem({ ...newItem("voice8", "v"), inputs: { calls: 1, callMin: 3, days: 1 }, setup: false }, s);
-  near(c.monthlyBeryl8, 0.0654, "3 minutes");
+  near(c.monthlyBeryl8 * 33.5, 8, "3 minutes");
 });
 
 /* ---- display rounding (added after the UI oracle found totals that did not add up) ---- */
@@ -113,14 +113,14 @@ test("C11 property: every displayed total equals the sum of the displayed rows (
     assert.ok([g.year1, g.tco, ...g.years.map((y) => y.total)].every(Number.isInteger), `whole units, case ${n}`);
     // card level (added after the independent review, findings B2/B4): header = its own rows
     for (const [k, it] of g.items.entries()) {
-      const rows = sum(it.lines.map((l) => l.sell));
+      const rows = sum(it.lines.map((l) => l.sell ?? 0)); // null: Ask8 on the customer's own provider, outside every total
       assert.equal(it.monthlyBeryl8 + it.monthlyDirect, rows, `card monthly, case ${n}`);
       assert.equal(it.year1, it.license + it.setup + 12 * rows, `card year 1 = rows, case ${n}`);
       assert.equal(it.total, it.year1 + 4 * (it.ma + 12 * rows), `card 5-year = rows, case ${n}`);
       assert.equal(it.license, roundMoney(billedUsers(items[k]) * it.unitPrice * (1 - st.discount / 100)), `license row multiplies out, case ${n}`);
       assert.equal(it.ma, Math.round((it.license * 22) / 100), `MA row = 22% of the license row, case ${n}`);
     }
-    assert.equal(g.monthly, sum(g.items.map((i) => sum(i.lines.map((l) => l.sell)))), `running cost, case ${n}`);
+    assert.equal(g.monthly, sum(g.items.map((i) => sum(i.lines.map((l) => l.sell ?? 0)))), `running cost, case ${n}`);
     // hosting split: every customer-paid row lands in exactly one column, and columns add up
     for (const [k, r] of g.hosting.rows.entries()) {
       assert.equal(r.cloud + r.ai + r.other, r.total, `hosting row, case ${n}`);
@@ -179,16 +179,14 @@ test("C17 Voice8 hosting is Google Cloud only: no AI (billed by Beryl8), no phon
   assert.deepEqual(g.hosting.total, { cloud: 28068, ai: 0, other: 0, total: 28068 });
 });
 
-test("C17b Voice8 matches the cost calculator: AI cost 90,000 min × $0.0218 = ฿65,845 at ฿33.56", () => {
+test("C17b Voice8 90,000 min at defaults: ฿225,000 billed; the server keeps the cost calculator's US$1,962 beside it", () => {
   const c = costItem({ ...newItem("voice8", "v"), setup: false }, s);
   near(c.monthlyCost, 1962, "AI cost");
   near(Math.round(c.monthlyCost * 33.56), 65845, "THB");
-  near(c.monthlyBeryl8, 90000 * 0.0218, "billed at the AI cost per minute");
+  near(c.monthlyBeryl8 * 33.5, 225000, "billed at ฿2.5 a minute");
   const g = displayGrid(totals([{ ...newItem("voice8", "v"), setup: false }], s), { cur: "THB", rate: 33.5, vat: false }, s);
-  assert.equal(g.month.ai, g.items[0].lines.find((l) => l.id === "min")!.sell); // summary "AI per month" = minutes × input
+  assert.equal(g.month.ai, g.items[0].lines.find((l) => l.id === "min")!.sell); // summary "AI per month" = the minutes row
   assert.equal(g.month.cloud + g.month.ai + g.month.other, g.monthly);
-  const more = costItem({ ...newItem("voice8", "v"), inputs: { aiMin: 0.03 }, setup: false }, s);
-  near(more.lines.find((l) => l.id === "min")!.sell, 90000 * 0.03, "AI follows the input");
 });
 
 test("C17c Voice8 100 concurrent adds a call-runtime/system pair and an Asterisk VM; setup = flows × man-days", () => {
@@ -249,15 +247,16 @@ test("A1 AI Pack default: 20 x 40 x 1.6 = 1,280 credits = ฿5,120 billed by Ber
   near(c.monthlyCost, 54.52, "800 x (0.0389 x .6 + 0.0792 x .3 + 0.1805 x .1 + 0.003)");
 });
 
-test("A2 pay your provider: $52.12 direct at cost, no infra, nothing billed by Beryl8", () => {
+test("A2 pay your provider: no AI amount in any total, the expected $52.12 stays on the server, nothing billed by Beryl8", () => {
   const c = costItem(ask8({ pack: 0 }), s);
   const ai = aiLine(ask8({ pack: 0 }));
   assert.equal(ai.payer, "direct");
   assert.equal(ai.kind, "ai");
-  near(ai.sell, 52.12, "sell");
-  near(ai.cost, 52.12, "cost");
+  assert.equal(ai.ownBill, true);
+  near(ai.sell, 0, "sell");
+  near(ai.cost, 52.12, "expected bill, server only");
   near(c.monthlyBeryl8, 0, "billed by Beryl8");
-  near(c.monthlyDirect, 52.12 + 155, "AI + cloud 150 + 10 GB x 0.5");
+  near(c.monthlyDirect, 155, "cloud 150 + 10 GB x 0.5");
 });
 
 test("A3 mix over 100% gives data what is left after actions, never a negative share", () => {
@@ -316,7 +315,9 @@ const meet8 = (host: number, inputs: Record<string, number> = {}): Item =>
   ({ ...newItem("meet8", "m"), inputs: { hours: 200, asks: 30, conc: 30, host, ...inputs }, setup: false });
 const thb = { cur: "THB" as const, rate: 33.5, vat: false };
 const shown = (it: Item, st = s) => displayGrid(totals([it], st), thb, st).items[0];
-const gcpSells = (lines: { id: string; sell: number }[]) => lines.filter((l) => l.id.startsWith("gcp-")).map((l) => l.sell);
+/** The services behind the one row of Meet8 through Beryl8, on the server only. */
+const partsOf = (it: Item, st = s) => costItem(it, st).lines[0].parts!;
+const gcpSells = (lines: { id: string; sell: number | null }[]) => lines.filter((l) => l.id.startsWith("gcp-")).map((l) => l.sell);
 const cloudRunBase = "gcp-cloud-run-app-and-api-";
 
 test("M1 perpetual, own Google Cloud is the default: license $360 × 20, nothing monthly by Beryl8, $522.27 direct, ฿17,498 / month", () => {
@@ -344,12 +345,13 @@ test("M2 GCP for 20 users at 30% = 6 meetings at once → size S: US$387.47, ฿
   assert.equal(g.hosting.total.cloud, 12982);
 });
 
-test("M3 perpetual, Google Cloud through Beryl8: transcription, GCP and AI billed by Beryl8 at × 1.2, ฿20,996 / month", () => {
+test("M3 perpetual, Google Cloud through Beryl8: one row for transcription, GCP and AI, ฿20,996 / month", () => {
   const c = costItem(meet8(1), s);
   near(c.monthlyBeryl8, 626.724, "sell"); // 127.2 + 34.56 + 464.964
   near(c.monthlyCost, 522.27, "cost"); // 106 + 28.8 + 387.47
   near(c.monthlyDirect, 0, "direct");
-  const moved = c.lines;
+  assert.deepEqual(c.lines.map((l) => [l.id, l.payer, l.kind, l.draft]), [["managed", "beryl8", "managed", true]]);
+  const moved = partsOf(meet8(1));
   assert.equal(moved.length, 11);
   for (const l of moved) {
     assert.equal(l.payer, "beryl8", l.id);
@@ -358,23 +360,24 @@ test("M3 perpetual, Google Cloud through Beryl8: transcription, GCP and AI bille
   }
   const g = displayGrid(totals([meet8(1)], s), thb, s);
   const it = g.items[0];
-  assert.deepEqual(gcpSells(it.lines), [3176, 1190, 2966, 3819, 1049, 804, 643, 1608, 322]);
-  assert.equal(it.lines.find((l) => l.id === "ai")!.sell, 1158); // 34.56 × 33.5 = 1,157.76
-  assert.equal(it.lines.find((l) => l.id === "stt")!.sell, 4261); // 127.2 × 33.5 = 4,261.2
+  // the row is the sum of the eleven rows it replaces, each rounded: transcription 127.2 × 33.5 = 4,261.2, AI 34.56 × 33.5 = 1,157.76, GCP
+  assert.deepEqual(moved.map((l) => Math.round(l.sell * 33.5)), [4261, 1158, 3176, 1190, 2966, 3819, 1049, 804, 643, 1608, 322]);
+  assert.deepEqual(it.lines.map((l) => [l.id, l.sell, l.cost]), [["managed", 20996, 17498]]);
   assert.equal(it.monthlyBeryl8, 20996);
+  assert.equal(it.monthlyCost, 17498);
   assert.deepEqual(g.hosting.total, { cloud: 0, ai: 0, other: 0, total: 0 });
-  for (const l of it.lines) assert.equal(Math.round(((l.sell - l.cost) / l.sell) * 100), 17, `${l.id} margin`);
 });
 
 test("M3b committed use cuts Cloud Run base and Cloud SQL, not the hourly Cloud Run row", () => {
   const st = { ...s, cud: true };
   const pick = (host: number) => {
-    const it = shown(meet8(host), st);
-    const by = (id: string) => it.lines.find((l) => l.id === id)!.sell;
+    const rows = host === 1 ? partsOf(meet8(1), st) : costItem(meet8(host), st).lines;
+    const by = (id: string) => Math.round(rows.find((l) => l.id === id)!.sell * 33.5);
     return [by(cloudRunBase), by("gcp-cloud-sql-database-size-s-"), by("gcp-run-hours")];
   };
   assert.deepEqual(pick(0), [2197, 1854, 992]); // SQL 73.78 × 0.75 × 33.5 = 1,853.72
   assert.deepEqual(pick(1), [2636, 2224, 1190]); // × 1.2 = 2,224.47
+  assert.equal(shown(meet8(1), st).monthlyBeryl8, 19714); // 20,996 − (3,176 − 2,636) − (2,966 − 2,224)
 });
 
 test("M4 server size follows meetings at once: 30 → M, 300 → XL (capped), 0% → 1 meeting, S", () => {
@@ -429,13 +432,11 @@ test("M7 n-way choices: round then clamp; links land host 1.4 → 1, 1.6 → 2, 
   assert.deepEqual([back!.items[0].inputs.host, back!.items[0].inputs.pkg, back!.items[0].inputs.extra], [2, 2, 30]);
 });
 
-test("M8 Beryl8-billed row text shows sell prices only, never Google's price or the markup", () => {
-  const lines = costItem(meet8(1), s).lines;
-  assert.equal(lines.find((l) => l.id === cloudRunBase)!.detail!.en, "US$94.8 / month");
-  assert.equal(lines.find((l) => l.id === "gcp-cloud-sql-database-size-s-")!.detail!.en, "US$88.54 / month"); // 73.78 × 1.2 = 88.536
-  assert.equal(lines.find((l) => l.id === "ai")!.detail!.en, "20 users × 30 questions × US$0.0576");
-  assert.ok(!/0\.048\b/.test(lines.find((l) => l.id === "ai")!.detail!.en), "AI row hides its US$0.048 cost");
-  for (const l of lines) assert.ok(!/20%|US\$79\b|US\$73\.78\b|0\.148|US\$0\.04\b/.test(l.detail?.en ?? ""), `${l.id}: ${l.detail?.en}`);
+test("M8 the Beryl8-billed row describes usage only, with no price or percentage, also with committed use on", () => {
+  for (const st of [s, { ...s, cud: true }]) {
+    const [row] = costItem(meet8(1, { hours: 320.5, asks: 12 }), st).lines;
+    assert.deepEqual(row.detail, { en: "20 users · 320.5 meeting hours · 240 questions · size S", th: "20 คน · 320.5 ชั่วโมงประชุม · 240 คำถาม · ขนาด S" });
+  }
 });
 
 test("P1 per user, Meet8 through Beryl8 at ฿33.5: ฿20,996 / 20 = ฿1,050 a month; 5-year ฿1,713,216 / 20 / 60 = ฿1,428", () => {
@@ -517,7 +518,7 @@ test("C17f Voice8 warns only when call minutes per day exceed concurrent × hour
 });
 
 test("M12 size L and XL Cloud SQL from the same SKUs; L/XL stay draft; LB/Armor kept for perpetual with a bilingual note", () => {
-  const lines = (users: number, host = 0) => costItem({ ...meet8(0, { host }), users }, s).lines;
+  const lines = (users: number, host = 0) => costItem({ ...meet8(0, { host }), users }, s).lines.flatMap((x) => x.parts ?? [x]);
   const h = 730;
   // L db-custom-4-15360 + 100 GB SSD, XL db-custom-8-30720 + 200 GB SSD (storage GB = maxRooms, as S 20 / M 50)
   const l = lines(300).find((x) => x.id.startsWith("gcp-cloud-sql"))!; // 300 × 30% = 90 meetings → L
@@ -550,7 +551,7 @@ test("M12 size L and XL Cloud SQL from the same SKUs; L/XL stay draft; LB/Armor 
 });
 
 // O1–O3, O5: rows re-priced 2026-11-21 from the Cloud Billing Catalog (asia-southeast1/2, on-demand, 730 h) for specs read
-// from each product's prod with gcloud; O4 guards the published Voice8 per-minute price (conversational-ai docs/cost.md:
+// from each product's prod with gcloud; O4 guards the published Voice8 per-minute price ฿2.5 (Beryl8 pays, conversational-ai docs/cost.md:
 // ฿0.731 ÷ 33.56 ≈ US$0.0218). Monthly totals also include rows that keep their earlier draft values (e.g. Data8 Logging and other).
 // Expected values are worked out by hand from the SKU prices in the comments.
 const dbRow = (pid: string, id: string) => {
@@ -617,12 +618,11 @@ test("O3 Voice8 egress per GiB follows the region: Singapore US$0.12, Jakarta US
   assert.equal(onScreen("voice8", { region: 0 }).items[0].lines.find((l) => l.id === "gcp-egress")!.sell, 168);
 });
 
-test("O4 Voice8 per-minute price at defaults is unchanged: US$0.0218 a minute, 90,000 min = US$1,962 billed by Beryl8", () => {
-  assert.equal(PRICING.voice8.perMinute, 0.0218);
-  assert.equal(PRICING.voice8.inputs.find((i) => i.id === "aiMin")!.def, 0.0218);
+test("O4 Voice8 per-minute price: ฿2.5 a minute in both regions, 90,000 min = ฿225,000 billed by Beryl8", () => {
+  assert.equal(PRICING.voice8.perMinuteThb, 2.5);
   for (const region of [0, 1]) {
     const m = costItem({ ...newItem("voice8", "v"), inputs: { region }, setup: false }, s).lines.find((l) => l.id === "min")!;
-    near(m.sell, 1962, "sell 90,000 × 0.0218");
+    near(m.sell * 33.5, 225000, "sell 90,000 × ฿2.5");
     near(m.cost, 1962, "cost");
     assert.equal(m.payer, "beryl8");
   }
@@ -668,7 +668,7 @@ test("Q1 Voice8 extra Asterisk VM every 60 concurrent calls (load test 2026-11-1
   asterisk(121, 2);
   near(row(121, "gcp-runtime")!.cost, 44.064, "121 calls: runtime");
   // the published per-minute price does not move with the VM count
-  near(rows(121).find((l) => l.id === "min")!.sell, 1962, "AI minutes 90,000 × 0.0218");
+  near(rows(121).find((l) => l.id === "min")!.sell * 33.5, 225000, "AI minutes 90,000 × ฿2.5");
 });
 
 test("Q4 Data8: no BigQuery rows; Cloud SQL server 35.77 + SSD storage GiB × 0.238 (an editable assumption, default prod 10 GiB)", () => {
@@ -788,7 +788,7 @@ test("Q9 Cloud Run CUD 28% only on rows that are all instance-based Cloud Run (D
   }
 });
 
-test("guard: Meet8/Insight8 totals, license, MA, markup, setup days, package prices and the Voice8 AI rate match origin/main (2026-11-21)", () => {
+test("guard: Meet8/Insight8 totals, license, MA, setup days and package prices match origin/main (2026-11-21); Voice8 minutes at ฿2.5", () => {
   // [monthly, year 1, 5-year TCO] in THB at ฿33.5, CUD off then on, taken from origin/main before this change
   const was: Record<string, [Item, number[], number[]]> = {
     "meet8 own cloud": [{ ...newItem("meet8", "m"), inputs: { host: 0 } }, [17498, 496176, 1548336], [16430, 483360, 1484256]],
@@ -810,8 +810,7 @@ test("guard: Meet8/Insight8 totals, license, MA, markup, setup days, package pri
   assert.equal(MA_RATE, 0.22);
   assert.equal(HOST_MARKUP, 0.2);
   assert.equal(PRICING.meet8.fromMonthly, 14.68);
-  assert.equal(PRICING.voice8.perMinute, 0.0218);
-  assert.equal(PRICING.voice8.inputs.find((i) => i.id === "aiMin")!.def, 0.0218);
+  assert.equal(PRICING.voice8.perMinuteThb, 2.5);
   // Meet8 subscription packages 20 / 10 / 5 h per user: US$725.60, 437.60, 293.60 a month at defaults
   [725.6, 437.6, 293.6].forEach((usd, pkg) => near(costItem({ ...newItem("meet8", "m"), inputs: { ...newItem("meet8", "m").inputs, host: 2, pkg } }, s).lines[0].sell, usd, `Meet8 package ${pkg}`));
   near(aiLine({ ...newItem("ask8", "a"), setup: false }).sell, 152.83582089552237, "Ask 8 credit pack at defaults");
@@ -934,7 +933,7 @@ test("guard: every product's defaults total matches origin/main 6f1eabb except t
   const was: Record<string, [number[], number[]]> = {
     meet8: [[17498, 496176, 1548336], [16430, 483360, 1484256]],
     agent8: [[14070, 640440, 1598808], [12466, 621192, 1502568]],
-    voice8: [[93795, 1275540, 5777700], [90188, 1232256, 5561280]],
+    voice8: [[253068, 3186816, 15334080], [249461, 3143532, 15117660]], // was 93,795 and 90,188: minutes ฿65,727 → ฿225,000
     insight8: [[25851, 706812, 2230668], [24263, 687756, 2135388]],
     connect8: [[7638, 327456, 835584], [6539, 314268, 769644]],
     space8: [[8844, 232608, 742024], [8226, 225192, 704944]],
@@ -952,7 +951,7 @@ test("guard: every product's defaults total matches origin/main 6f1eabb except t
   for (const [pid, [off, on]] of Object.entries(was)) {
     for (const [st, exp] of [[s, off], [{ ...s, cud: true }, on]] as const) {
       const g = displayGrid(totals([newItem(pid, "x")], st), thb, st);
-      const sms = pid === "pulse8" ? g.items[0].lines.find((l) => l.id === "sms")!.sell : 0;
+      const sms = pid === "pulse8" ? g.items[0].lines.find((l) => l.id === "sms")!.sell! : 0;
       assert.deepEqual([g.monthly - sms, g.year1 - 12 * sms, g.tco - 60 * sms], exp, `${pid} cud ${st.cud}`);
     }
   }
@@ -1127,7 +1126,7 @@ const BADGES: [string, string, Record<string, number>, string, "estimate" | "dra
   ["collab8", "gcp-sandbox", {}, "always", "estimate"],
   ["collab8", "gcp-gke-agents", {}, "always (alone: the base; with Space8: ฿0)", "estimate"],
   ["ask8", "ai", { pack: 1 }, "AI Pack (default)", "estimate"],
-  ["ask8", "ai", { pack: 0 }, "own provider", "estimate"],
+  ["ask8", "ai", { pack: 0 }, "own provider: no amount", "none"],
   ["ask8", "gcp-cloud-run-widget-and-api-", {}, "always", "estimate"],
   ["ask8", "gcp-cloud-sql-with-pgvector", {}, "always", "estimate"],
   ["ask8", "gcp-logging-and-other", {}, "always", "estimate"],
@@ -1230,7 +1229,7 @@ test("B2 guard: draft flags outside the estimate rows, and Meet8/Insight8 rows, 
     ["voice8", { region: 0, concurrent: 81 }, "lean", ["min"]],
     ["voice8", { region: 1, concurrent: 81 }, "lean", ["min"]],
     ["agent8", {}, "lean", []], ["connect8", {}, "lean", []], ["space8", {}, "lean", []], ["pulse8", {}, "lean", []],
-    ["collab8", {}, "lean", []], ["ask8", { pack: 0 }, "lean", []], ["ask8", { pack: 1 }, "lean", []], ["data8", {}, "lean", []],
+    ["collab8", {}, "lean", []], ["ask8", { pack: 0 }, "lean", ["ai"]], ["ask8", { pack: 1 }, "lean", []], ["data8", {}, "lean", []],
   ];
   for (const [pid, inputs, size, exp] of nonDraft) {
     assert.deepEqual(linesOf(pid, inputs, size).filter((l) => !l.draft).map((l) => l.id), exp, `${pid} ${JSON.stringify(inputs)} ${size}`);
@@ -1240,15 +1239,15 @@ test("B2 guard: draft flags outside the estimate rows, and Meet8/Insight8 rows, 
     displayGrid(totals([{ ...newItem(pid, "g"), inputs: { ...newItem(pid, "g").inputs, ...inputs }, size, setup: false }], st), thb, st).items[0].lines.map((l) => l.sell);
   assert.deepEqual(rows("meet8", { host: 0 }, "lean"), [3551, 965, 2647, 992, 2472, 3183, 874, 670, 536, 1340, 268]);
   assert.deepEqual(rows("meet8", { host: 0 }, "lean", { ...s, cud: true }), [3551, 965, 2197, 992, 1854, 3183, 874, 670, 536, 1340, 268]);
-  assert.deepEqual(rows("meet8", { host: 1 }, "lean"), [4261, 1158, 3176, 1190, 2966, 3819, 1049, 804, 643, 1608, 322]);
+  assert.deepEqual(rows("meet8", { host: 1 }, "lean"), [20996]); // 4,261 + 1,158 + 3,176 + 1,190 + 2,966 + 3,819 + 1,049 + 804 + 643 + 1,608 + 322
   assert.deepEqual(rows("meet8", { host: 2 }, "lean"), [14660]);
   assert.deepEqual(rows("insight8", {}, "lean"), [16080, 2348, 2020, 1528, 531, 2344, 253, 543, 204]);
   assert.deepEqual(rows("insight8", {}, "lean", { ...s, cud: true }), [16080, 1949, 1677, 1268, 531, 1758, 253, 543, 204]);
   assert.deepEqual(rows("insight8", {}, "standard"), [16080, 4648, 5020, 1528, 531, 4744, 253, 543, 204]);
   assert.deepEqual(rows("insight8", {}, "standard", { ...s, cud: true }), [16080, 3858, 4167, 1268, 531, 3558, 253, 543, 204]);
   // Voice8 rows SG and JKT at 81 concurrent (amounts unchanged by the badge work)
-  assert.deepEqual(rows("voice8", { region: 0, concurrent: 81 }, "lean"), [65727, 6965, 4226, 4405, 3936, 1853, 1685, 402, 30999, 1476, 2255, 168]);
-  assert.deepEqual(rows("voice8", { region: 1, concurrent: 81 }, "lean"), [65727, 6965, 4226, 4807, 4311, 2020, 1685, 419, 30999, 1476, 2456, 267]);
+  assert.deepEqual(rows("voice8", { region: 0, concurrent: 81 }, "lean"), [225000, 6965, 4226, 4405, 3936, 1853, 1685, 402, 30999, 1476, 2255, 168]);
+  assert.deepEqual(rows("voice8", { region: 1, concurrent: 81 }, "lean"), [225000, 6965, 4226, 4807, 4311, 2020, 1685, 419, 30999, 1476, 2456, 267]);
   // committed-use discounts and the Voice8 plan prices on its product page (EN and TH), unchanged
   assert.deepEqual(CUD, { run: 0.17, runInstance: 0.28, sql: 0.25 });
   // every baht amount on the Voice8 page in order, EN then TH (the same 30 each), as on origin/main 6f1eabb: plan cards, the
@@ -1489,7 +1488,7 @@ test("guard: every product's defaults total except Collab8 alone, and Collab8 + 
   const was: Record<string, [number[], number[]]> = {
     meet8: [[17498, 496176, 1548336], [16430, 483360, 1484256]],
     agent8: [[14070, 640440, 1598808], [12466, 621192, 1502568]],
-    voice8: [[93795, 1275540, 5777700], [90188, 1232256, 5561280]],
+    voice8: [[253068, 3186816, 15334080], [249461, 3143532, 15117660]], // was 93,795 and 90,188: minutes ฿65,727 → ฿225,000
     insight8: [[25851, 706812, 2230668], [24263, 687756, 2135388]],
     connect8: [[7638, 327456, 835584], [6539, 314268, 769644]],
     space8: [[8844, 232608, 742024], [8226, 225192, 704944]],

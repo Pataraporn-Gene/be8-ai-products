@@ -250,10 +250,13 @@
 .calc-bgroup h4 { margin: 0 0 8px; font-size: 12px; font-weight: var(--weight-medium); color: var(--fg3); letter-spacing: 0.01em; }
 .calc-bgroup dl { margin: 0; }
 .calc-row { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; }
-.calc-row dt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 13.5px; color: var(--fg2); line-height: 1.45; min-width: 0; }
+.calc-row dt { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 2px 8px; font-size: 13.5px; color: var(--fg2); line-height: 1.45; min-width: 0; }
 .calc-row dt small { flex-basis: 100%; font-size: 12px; color: var(--fg3); }
 .calc-row dt small.calc-note { color: var(--cyan-800); }
 .calc-row dd { margin: 0; font-size: 14px; font-weight: var(--weight-medium); color: var(--fg1); white-space: nowrap; }
+.calc-row dd[data-words] { flex: 0 1 50%; font-size: 13px; line-height: 1.45; font-weight: var(--weight-regular); color: var(--fg2); text-align: right; white-space: normal; text-wrap: balance; }
+.calc-table.calc-host .calc-ownbill-cell { white-space: normal; font-weight: var(--weight-regular); color: var(--fg2); }
+.calc-ownbill { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--cyan-50); font-size: 13px; line-height: 1.5; color: var(--fg1); }
 .calc-row-group { display: block; }
 .calc-row-group summary { display: flex; justify-content: space-between; gap: 16px; cursor: pointer; list-style: none; min-height: 44px; align-items: flex-start; }
 .calc-row-group summary::-webkit-details-marker { display: none; }
@@ -480,8 +483,10 @@
   .calc-item-toggle { flex-basis: calc(100% - 96px); padding-left: 12px; flex-wrap: wrap; }
   .calc-item-tot { order: 4; flex-basis: 100%; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 16px; padding-left: 48px; }
   .calc-item-tot .calc-item-month { flex-basis: 100%; }
+  .calc-item-month .calc-own-bill { display: block; margin: 2px 0 0; white-space: normal; }
   .calc-table.calc-years { font-size: 12px; }
   .calc-table.calc-years th, .calc-table.calc-years td { padding-left: 6px; }
+  .calc-table.calc-years thead th { white-space: normal; vertical-align: bottom; }
   .calc-item-body { padding: 4px 16px 20px; }
   .calc-break { grid-template-columns: 1fr; }
   .calc-sum-in { padding: 20px 16px; }

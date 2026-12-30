@@ -1,5 +1,6 @@
 // Every buying option of every product, as the calculator shows it: the cases behind lib/sell-snapshot.json.
-// The snapshot was written from the browser-side calculator (commit 3826b3a); prices on screen must stay identical to it.
+// The snapshot was written from the browser-side calculator (commit 3826b3a), then again on 2026-12-30 for the three rows in
+// calc-rows.test.ts; prices on screen must stay identical to it.
 // Write it again only for an intended price change: node --import ./scripts/server-only-hook.mjs lib/sell-snapshot.write.ts
 import { DEFAULT_SETTINGS, PRICING, displayGrid, newItem, totals, vatOf, type Item, type SellGrid, type SellItem } from "./pricing.ts";
 
@@ -92,5 +93,5 @@ export function sellRow(c: SellCase) {
 /** Prices in the product picker, before anything is added. */
 export const pickerRow = (pid: string) => {
   const p = PRICING[pid];
-  return [pid, p.license, p.perMinute ?? null, p.fromMonthly === undefined ? null : Number(p.fromMonthly.toPrecision(12)), p.licenseDraft, p.setupDays];
+  return [pid, p.license, p.perMinuteThb ?? null, p.fromMonthly === undefined ? null : Number(p.fromMonthly.toPrecision(12)), p.licenseDraft, p.setupDays];
 };

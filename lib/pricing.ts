@@ -1,7 +1,7 @@
 import "server-only";
 import type { Localized } from "./i18n";
 import {
-  DEFAULT_RATE, L, LINE_OA, MEET8_HOST, MEET8_HOURS, PRODUCTS, SQL_SHARED_CORE_GIB,
+  DEFAULT_RATE, L, LINE_OA, MEET8_HOST, MEET8_HOURS, PRODUCTS, SQL_SHARED_CORE_GIB, VOICE8_MIN_THB,
   billedUsers, choiceIndex, clamp, isMeet8Sub, isPriced, licenseOf, meet8Host, n, optionIndex, roundMoney, roundPrice, setupDaysOf, toDisplay, values,
   DEFAULT_SETTINGS as CUSTOMER_SETTINGS, decode as decodeLink,
   type Display, type Item, type Kind, type Payer, type Product, type RowText, type SellGrid, type SellItem, type Size,
@@ -16,8 +16,8 @@ export * from "./estimate.ts";
    - Perpetual license per named user, minimum 20 users per customer.
    - MA 22% of the license per year, mandatory from year 2.
    - License excludes AI, cloud and implementation. Exceptions billed by
-     Beryl8: Voice AI per minute (the "AI cost per minute" input) and the Ask 8 AI
-     Pack (draft, about ฿4 per credit at ฿33.5/US$).
+     Beryl8: Voice AI at ฿2.5 per minute and the Ask 8 AI Pack (draft, about
+     ฿4 per credit at ฿33.5/US$).
    - Meet8 transcription + summary is priced at measured cost (US$0.53/h,
      replacing the US$2.5/h agreed on 2026-11-09, user decision 2026-11-11).
    - Meet8 is sold three ways: perpetual with the customer paying Google
@@ -43,6 +43,10 @@ export type Line = RowText & {
   sell: number; cost: number;
   /** Share taken off by a 1-year Google Cloud committed-use discount, when the customer buys one. */
   cud?: number;
+  /** The rows behind one combined row. Each is rounded as if it were on screen, then added up. They stay on the server. */
+  parts?: Line[];
+  /** The customer's own provider bills this row and the page shows no amount: `sell` is 0, `cost` the expected bill, kept on the server. */
+  ownBill?: boolean;
 };
 
 /** 1-year committed-use discounts: Cloud SQL 25%, Cloud Run about 17%. Only compute rows carry one.
@@ -67,6 +71,9 @@ const ASK8 = {
   data: { credits: 2, cost: 0.0792 },
   action: { credits: 4, cost: 0.1805 },
 };
+
+/** Voice8 AI per conversation minute, US$ (conversational-ai docs/cost.md). Sold at VOICE8_MIN_THB; this figure stays on the server. */
+const VOICE8_AI_MIN = 0.0218;
 
 /* Voice8 Pipeline, from the Voice8 cost calculator (prod config + load test 2026-10-20). */
 const VOICE8 = {
@@ -176,10 +183,15 @@ const MEET8_RUN = { floor: 61, warm: 18, roomsPerInstance: 4, perHour: 0.148, st
    Priced as if the whole pool is used. */
 const MEET8_SUB = { fixedPerUser: 3.74, perHour: 0.72, margin: 0.5 };
 
+/** Meetings at the same time, and the server size that carries them. */
+function meet8Size(users: number, conc: number) {
+  const rooms = Math.max(1, Math.ceil(+((users * conc) / 100).toFixed(6)));
+  return { rooms, size: MEET8_SIZES.find((x) => rooms <= x.maxRooms) ?? MEET8_SIZES[MEET8_SIZES.length - 1] };
+}
+
 /** Meet8's own Google Cloud project, sized by meetings at the same time. With `markup`, billed through Beryl8. */
 function meet8Gcp(users: number, conc: number, hours: number, markup?: number): Line[] {
-  const rooms = Math.max(1, Math.ceil(+((users * conc) / 100).toFixed(6)));
-  const size = MEET8_SIZES.find((x) => rooms <= x.maxRooms) ?? MEET8_SIZES[MEET8_SIZES.length - 1];
+  const { rooms, size } = meet8Size(users, conc);
   const warm = Math.max(0, Math.ceil(rooms / MEET8_RUN.roomsPerInstance) - 1) * MEET8_RUN.warm;
   const draft = size.name === "L" || size.name === "XL";
   const k = 1 + (markup ?? 0);
@@ -284,7 +296,7 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
       }
       const markup = meet8Host(v) === MEET8_HOST.viaBeryl8 ? HOST_MARKUP : undefined;
       const perAsk = MEET8_ASK_COST * (1 + (markup ?? 0)); // sell price per question
-      return [
+      const rows: Line[] = [
         { id: "stt", label: L("Transcription and summary (AI, at measured cost)", "ถอดเสียงและสรุป (AI ตามต้นทุนจริง)"), payer: markup === undefined ? "direct" : "beryl8", kind: "ai", draft: true,
           sell: v.hours * MEET8_STT_PER_HOUR * (1 + (markup ?? 0)), cost: v.hours * MEET8_STT_PER_HOUR,
           detail: L(`${n(v.hours)} h × US$${n(MEET8_STT_PER_HOUR * (1 + (markup ?? 0)))}`, `${n(v.hours)} ชม. × US$${n(MEET8_STT_PER_HOUR * (1 + (markup ?? 0)))}`) },
@@ -292,6 +304,13 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
           detail: L(`${n(users)} users × ${n(v.asks)} questions × US$${n(perAsk)}`, `${n(users)} คน × ${n(v.asks)} คำถาม × US$${n(perAsk)}`) },
         ...meet8Gcp(users, v.conc, v.hours, markup),
       ];
+      if (markup === undefined) return rows;
+      // Through Beryl8 the customer buys one service: one row with the usage it covers, and no amount or unit price of a part.
+      const { name } = meet8Size(users, v.conc).size;
+      return [{ id: "managed", label: L("Google Cloud and AI, managed by Beryl8", "Google Cloud และ AI รวมบริการดูแลโดย Beryl8"), payer: "beryl8", kind: "managed", draft: true,
+        sell: 0, cost: 0, parts: rows, // `costItem` adds the parts up
+        detail: L(`${n(users)} users · ${n(v.hours)} meeting hours · ${n(users * v.asks)} questions · size ${name}`,
+          `${n(users)} คน · ${n(v.hours)} ชั่วโมงประชุม · ${n(users * v.asks)} คำถาม · ขนาด ${name}`) }];
     },
   },
   agent8: {
@@ -310,7 +329,7 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
     ],
   },
   voice8: {
-    lines: (v) => {
+    lines: (v, _users, _size, rate) => {
       const V = VOICE8;
       const jkt = choiceIndex(v.region) === 1;
       const R = V.region[jkt ? "jkt" : "sg"];
@@ -332,8 +351,9 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
       const egressGiB = (minutes * V.mbPerMin * 1e6) / 2 ** 30; // MB → GiB, the unit Google bills egress in
       return [
         { id: "min", label: L("AI conversation minutes", "นาทีสนทนา AI"), payer: "beryl8", kind: "ai",
-          sell: minutes * v.aiMin, cost: minutes * v.aiMin,
-          detail: L(`${n(v.calls)} calls × ${n(v.callMin)} min × ${n(v.days)} days = ${n(minutes)} min × US$${n(v.aiMin)}`, `${n(v.calls)} สาย × ${n(v.callMin)} นาที × ${n(v.days)} วัน = ${n(minutes)} นาที × US$${n(v.aiMin)}`) },
+          // Whole baht first, then ÷ the user's rate: rounded only after the US$ round trip, ฿101,898,381.4995 gave another baht at some rates.
+          sell: roundMoney(minutes * VOICE8_MIN_THB) / rate, cost: minutes * VOICE8_AI_MIN,
+          detail: L(`${n(v.calls)} calls × ${n(v.callMin)} min × ${n(v.days)} days = ${n(minutes)} min × ฿${VOICE8_MIN_THB}`, `${n(v.calls)} สาย × ${n(v.callMin)} นาที × ${n(v.days)} วัน = ${n(minutes)} นาที × ฿${VOICE8_MIN_THB}`) },
         // Fixed stack: prod in docs/cost.md (~$640) with both Asterisk VMs on e2-standard-2; Cloud Run and LB cost the same in both regions.
         // CUD (gcloud run services describe, 2026-11-21): the 207.9 row mixes instance-based services (call-runtime, business,
         // system) with request-based ones (engine, studio), so it keeps 17%; voice, and the extra voice and runtime rows below,
@@ -519,8 +539,8 @@ const LINES: Record<string, Pick<ProductPricing, "lines">> = {
             sell: questions * perQuestion("credits") * ASK8.creditSell, cost: model + questions * ASK8.infra,
             detail: L(`${n(users)} users × ${n(v.asks)} questions × ${n(perQuestion("credits"))} credits · answers/data/actions ${mix} · Estimated from the expected number of credits`,
               `${n(users)} คน × ${n(v.asks)} คำถาม × ${n(perQuestion("credits"))} credit · ถามตอบ/ดึงข้อมูล/สั่งงาน ${mix} · ประมาณจากจำนวนเครดิตที่คาดว่าจะใช้`) }
-        : { id: "ai", label: L("AI model for answers (your provider)", "ค่าโมเดล AI สำหรับคำตอบ (ผู้ให้บริการของคุณ)"), payer: "direct", kind: "ai", draft: true, estimate: true,
-            sell: model, cost: model,
+        : { id: "ai", label: L("AI model for answers (your provider)", "ค่าโมเดล AI สำหรับคำตอบ (ผู้ให้บริการของคุณ)"), payer: "direct", kind: "ai", ownBill: true,
+            sell: 0, cost: model,
             detail: L(`${n(users)} users × ${n(v.asks)} questions · answers/data/actions ${mix}`, `${n(users)} คน × ${n(v.asks)} คำถาม · ถามตอบ/ดึงข้อมูล/สั่งงาน ${mix}`) };
       return [
         ai,
@@ -591,11 +611,16 @@ export function costItem(item: Item, s: Settings, pids: readonly string[] = [ite
   const license = listLicense * (1 - clamp(s.discount, 0, 100, 0) / 100);
   const ma = license * MA_RATE;
   const setup = item.setup && !p.noSetup?.(values(item)) ? (setupDaysOf(item) * s.dayRate) / s.rate : 0;
-  const lines = p.lines(values(item), users, item.size === "standard" ? "standard" : "lean", s.rate, pids).map((l) => {
+  const priced = (l: Line): Line => {
+    if (l.parts) {
+      const parts = l.parts.map(priced);
+      return { ...l, parts, sell: parts.reduce((a, x) => a + x.sell, 0), cost: parts.reduce((a, x) => a + x.cost, 0) };
+    }
     const k = s.cud && l.cud ? 1 - l.cud : 1;
     const detail = k !== 1 && l.detail ? L(`${l.detail.en} − ${Math.round(l.cud! * 100)}% committed use`, `${l.detail.th} − ส่วนลดผูกสัญญา ${Math.round(l.cud! * 100)}%`) : l.detail;
     return { ...l, detail, sell: Math.max(0, l.sell * k), cost: Math.max(0, l.cost * k) };
-  });
+  };
+  const lines = p.lines(values(item), users, item.size === "standard" ? "standard" : "lean", s.rate, pids).map(priced);
   const sum = (payer: Payer, k: "sell" | "cost") => lines.reduce((a, l) => a + (l.payer === payer ? l[k] : 0), 0);
   const monthlyBeryl8 = sum("beryl8", "sell");
   const monthlyDirect = sum("direct", "sell");
@@ -658,7 +683,7 @@ export type Grid = Omit<SellGrid, "items"> & {
 /** Customer-paid monthly rows grouped as Google Cloud, AI models, and other (phone lines, message fees). */
 function hostingOf(items: ShownItem[]): Grid["hosting"] {
   const rows = items.map((i) => {
-    const by = (k: (kind: Kind) => boolean) => i.lines.reduce((a, l) => a + (l.payer === "direct" && k(l.kind) ? l.sell : 0), 0);
+    const by = (k: (kind: Kind) => boolean) => i.lines.reduce((a, l) => a + (l.payer === "direct" && k(l.kind) ? (l.sell ?? 0) : 0), 0);
     const cloud = by((k) => k === "cloud");
     const ai = by((k) => k === "ai");
     const other = by((k) => k !== "cloud" && k !== "ai");
@@ -672,6 +697,7 @@ function hostingOf(items: ShownItem[]): Grid["hosting"] {
  * The estimate as shown. Each row on screen is rounded exactly once; every total on screen
  * (card header, year table, footer, running cost, internal net) is built from those rows,
  * so a reader adding up what they see always gets the total that is printed.
+ * A combined row (`parts`) keeps the total its rows had one by one: each part is rounded, then added up.
  */
 export function displayGrid(t: Totals, d: Display, s: Settings): Grid {
   const disc = 1 - clamp(s.discount, 0, 100, 0) / 100;
@@ -681,8 +707,9 @@ export function displayGrid(t: Totals, d: Display, s: Settings): Grid {
     const license = roundMoney(billedUsers(item) * unitPrice * disc);
     const ma = roundMoney(license * MA_RATE);
     const setup = roundMoney(toDisplay(cost.setup, d));
-    const lines = cost.lines.map((l) => ({ id: l.id, sell: roundMoney(toDisplay(l.sell, d)), cost: roundMoney(toDisplay(l.cost, d)), payer: l.payer, kind: l.kind }));
-    const sum = (payer: Payer, k: "sell" | "cost") => lines.reduce((a, l) => a + (l.payer === payer ? l[k] : 0), 0);
+    const rounded = (l: Line, k: "sell" | "cost"): number => (l.parts ? l.parts.reduce((a, x) => a + rounded(x, k), 0) : roundMoney(toDisplay(l[k], d)));
+    const lines = cost.lines.map((l) => ({ id: l.id, sell: l.ownBill ? null : rounded(l, "sell"), cost: rounded(l, "cost"), payer: l.payer, kind: l.kind }));
+    const sum = (payer: Payer, k: "sell" | "cost") => lines.reduce((a, l) => a + (l.payer === payer ? (l[k] ?? 0) : 0), 0);
     const monthlyBeryl8 = sum("beryl8", "sell");
     const monthlyDirect = sum("direct", "sell");
     const years = Array.from({ length: YEARS }, (_, y) => ({
@@ -719,7 +746,7 @@ export function displayGrid(t: Totals, d: Display, s: Settings): Grid {
   const partnerShare = s.viaPartner ? roundMoney(licenseAndMa * (clamp(s.partner, 0, 100, DEFAULT_PARTNER) / 100)) : 0;
   const usageCost = items.reduce((a, i) => a + i.monthlyCost * 12 * YEARS, 0);
   const monthly = items.reduce((a, i) => a + i.monthlyBeryl8 + i.monthlyDirect, 0);
-  const byKind = (k: Kind) => items.reduce((a, i) => a + i.lines.reduce((b, l) => b + (l.kind === k ? l.sell : 0), 0), 0);
+  const byKind = (k: Kind) => items.reduce((a, i) => a + i.lines.reduce((b, l) => b + (l.kind === k ? (l.sell ?? 0) : 0), 0), 0);
   return {
     items,
     years,
