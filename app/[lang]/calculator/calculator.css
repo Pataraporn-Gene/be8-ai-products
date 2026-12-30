@@ -461,6 +461,8 @@
     box-shadow: 0 -8px 24px rgba(10, 31, 46, 0.06);
   }
   .calc-bar div { display: flex; flex-direction: column; gap: 2px; }
+  .calc-bar strong { white-space: nowrap; }
+  .calc-bar .calc-btn { flex: none; white-space: nowrap; }
   .calc-bar span { font-size: 12px; color: var(--fg3); }
   .calc-bar strong { font: var(--weight-medium) 20px/1.1 var(--font-display); color: var(--cyan-800); letter-spacing: -0.01em; }
   .calc-main { padding-bottom: 120px; }
@@ -469,6 +471,9 @@
 }
 @media (max-width: 640px) {
   .calc-wrap { padding: 0 16px; }
+  .calc-bar { gap: 10px; }
+  .calc-bar strong { font-size: 18px; }
+  .calc-bar .calc-btn { padding: 0 12px; }
   .calc-main { padding-top: 32px; }
   .calc-intro > p { font-size: 15px; }
   .calc-crumb, .calc-sep { display: none; }
@@ -502,7 +507,20 @@
   .calc-main { padding: 0; }
   .calc-printdate { display: block; font-size: 10pt !important; }
   .calc-grid { display: block; }
-  .calc-item, .calc-sum-in { box-shadow: none; border-color: #ccc; break-inside: avoid; animation: none; }
+  html:has(.calc), body:has(.calc) { background: #fff; }
+  /* Cards are taller than a page: they break between rows, never inside one, and a heading stays with what follows it. */
+  .calc, .calc-left, .calc-items { display: block; }
+  .calc-item { margin-top: 12px; }
+  .calc-item, .calc-sum-in { box-shadow: none; border-color: #ccc; animation: none; }
+  .calc-item-head, .calc-sum-top, .calc-say, .calc-row, .calc-table tr, .calc-field, .calc-size, .calc-check, .calc-warn,
+  .calc-table.calc-years, .calc-row-group summary, .calc-notes li, .calc-host-notes li, .calc-how li, .calc-asof, .calc-fine { break-inside: avoid; }
+  .calc-row-group { break-inside: auto; }
+  .calc-sechead, .calc-item-head, .calc-compare-h, .calc-bgroup h4, .calc-sub, .calc-hint-tight, .calc-row-group summary, .calc-break-wrap > summary, .calc-more > summary { break-after: avoid; }
+  .calc-asof { break-before: avoid; }
+  /* A repeated footer would put the total in the middle of a table that runs over a page. */
+  .calc-table tfoot { display: table-row-group; }
+  /* The detail tables start on a new page often: a frame around them would leave an empty box behind. */
+  .calc-sum-rest { border: 0; padding: 0; margin-top: 16px; }
   .calc-item-body[hidden] { display: block; }
   .calc-summary { position: static; margin-top: 16px; }
   .calc-sum-top { position: static; }

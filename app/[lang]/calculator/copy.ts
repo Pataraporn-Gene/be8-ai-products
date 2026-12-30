@@ -63,7 +63,8 @@ const en = {
   perUserAvgHint: "Includes license, setup and maintenance where they apply",
   perMonth: "Per month",
   sayUsers: (n: string) => `${n} users`,
-  sayPay: "pay",
+  /** Starts the sentence when no user count is in front of it. */
+  sayPay: (seats: number): string => (seats > 0 ? "pay" : "Pay"),
   sayMonth: "a month",
   sayPerUser: (v: string) => `${v} a user`,
   sayOnce: "plus a one-time",
@@ -138,6 +139,7 @@ const en = {
   notes: "Notes",
   fine: "Estimates only, not a quote. Drafts are marked and may change. AI and cloud amounts depend on actual usage and your provider's prices. The Ask 8 AI Pack depends on actual usage and Beryl8's credit price. Meet8 subscriptions and Google Cloud through Beryl8 depend on actual usage and Beryl8's prices.",
   printedOn: (d: string) => `Prepared ${d}`,
+  checkedOn: (d: string) => `Prices checked ${d}`,
   viewSummary: "View summary",
   invalid: "Enter a number of 0 or more",
   loading: "Calculating…",
@@ -213,7 +215,7 @@ const th: CalcCopy = {
   perUserAvgHint: "รวมค่า license, ค่าติดตั้ง และ MA (ถ้ามี) แล้ว",
   perMonth: "ต่อเดือน",
   sayUsers: (n) => `${n} คน`,
-  sayPay: "จ่าย",
+  sayPay: () => "จ่าย",
   sayMonth: "ต่อเดือน",
   sayPerUser: (v) => `${v} ต่อคน`,
   sayOnce: "และจ่ายครั้งเดียว",
@@ -288,6 +290,7 @@ const th: CalcCopy = {
   notes: "หมายเหตุ",
   fine: "เป็นราคาประมาณการ ไม่ใช่ใบเสนอราคา ราคาที่เป็นร่างมีป้ายกำกับและอาจเปลี่ยน ค่า AI และ cloud ขึ้นกับการใช้งานจริงและราคาของผู้ให้บริการ ส่วน AI Pack ของ Ask 8 ขึ้นกับการใช้งานจริงและราคา credit ของ Beryl8 และ Meet8 แบบ subscription หรือซื้อ Google Cloud ผ่าน Beryl8 ขึ้นกับการใช้งานจริงและราคาของ Beryl8",
   printedOn: (d) => `จัดทำเมื่อ ${d}`,
+  checkedOn: (d) => `ตรวจราคาเมื่อ ${d}`,
   viewSummary: "ดูสรุป",
   invalid: "ใส่ตัวเลขตั้งแต่ 0 ขึ้นไป",
   loading: "กำลังคำนวณ…",
@@ -297,5 +300,9 @@ const th: CalcCopy = {
   notLoaded: "โหลดราคาไม่สำเร็จ",
   maxItems: (n) => `ใบประมาณการหนึ่งใบเพิ่มได้ไม่เกิน ${n} รายการ`,
 };
+
+/** The long date of the printed lines. A bare "YYYY-MM-DD" needs `timeZone` "UTC" to keep its day. */
+export const longDate = (lang: Locale, date: Date, timeZone?: string) =>
+  date.toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone });
 
 export const getCalcCopy = (lang: Locale) => (lang === "th" ? th : en);
